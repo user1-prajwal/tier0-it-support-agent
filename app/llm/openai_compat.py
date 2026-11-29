@@ -52,7 +52,8 @@ class OpenAICompatClient:
         payload = {
             **self._extra_params,
             "model": self.model,
-            "messages": messages,
+            "messages": [{"role": m["role"], "content": m["content"]} for m in messages],
+            # "messages": messages,
             self._max_tokens_field: max_tokens,
             "temperature": temperature,
         }

@@ -4,7 +4,7 @@ Nothing here knows about users, documents or tools.
 """
 
 from dataclasses import dataclass
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 TrustClass = Literal["local", "external", "external_may_train"]
 
@@ -12,6 +12,9 @@ TrustClass = Literal["local", "external", "external_may_train"]
 class Message(TypedDict):
     role: Literal["system", "user", "assistant"]
     content: str
+    # True only for text the user typed. The privacy boundary redacts these for external
+    # providers. It is never sent to a provider (the adapter strips it).
+    user_authored: NotRequired[bool]
 
 
 @dataclass(frozen=True)

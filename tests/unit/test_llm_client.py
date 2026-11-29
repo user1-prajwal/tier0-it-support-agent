@@ -1,3 +1,4 @@
+
 import json
 
 import httpx
@@ -55,6 +56,10 @@ def test_a_successful_call_sends_the_expected_request_and_reads_the_reply():
     }
     assert (result.text, result.tokens_in, result.tokens_out) == ("Hello", 11, 3)
     assert (result.provider, result.model, result.cached) == ("testprov", "test-model", False)
+
+    flagged = [{"role": "user", "content": "Hi", "user_authored": True}]
+    make_client(handler).chat(flagged)
+    assert seen["body"]["messages"] == [{"role": "user", "content": "Hi"}]  # the flag is ours only
 
     # Without JSON mode there is no response_format. Provider quirks are plain settings.
     quirky = make_client(

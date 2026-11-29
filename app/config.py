@@ -29,3 +29,6 @@ class Settings(BaseSettings):
     access_token_minutes: int = 60
     login_max_failures: int = 5
     login_window_seconds: int = 300
+    
+    llm_local_only: bool = False
+    allow_training_providers: bool = False

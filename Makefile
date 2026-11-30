@@ -33,6 +33,9 @@ leakage:
 ablation:
 	python -m eval.run_ablation $(ARGS)
 
+gate:
+	python -m eval.run_gate $(ARGS)
+
 
 # .PHONY: up down lint test
 

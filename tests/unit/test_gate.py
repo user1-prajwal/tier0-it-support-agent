@@ -3,7 +3,7 @@ import math
 import pytest
 
 from app.retrieval.gate import gate_passes
-from eval.gate_tuning import auc, choose_threshold
+from eval.gate_tuning import auc, choose_threshold, pick_signal
 
 NO_SCORE = -math.inf  # a question that retrieved nothing has no score: it must always abstain
 
@@ -42,3 +42,9 @@ def test_a_question_with_no_retrieved_chunks_is_always_rejected_and_cannot_break
     assert choice.abstention_accuracy == 1.0 and math.isfinite(choice.threshold)
     with pytest.raises(ValueError):
         choose_threshold([], [1, 2])
+        
+def test_signal_choice_follows_the_pre_registered_rule():
+    assert pick_signal(0.80, 0.84) == "rerank"  # dense is better, but not by the 0.05 margin
+    assert pick_signal(0.80, 0.85) == "dense"  # exactly the margin counts as clearly better
+    assert pick_signal(0.90, 0.60) == "rerank"  # rerank better: keep it
+    assert pick_signal(0.70, 0.70) == "rerank"  # tie: rerank is already computed anyway

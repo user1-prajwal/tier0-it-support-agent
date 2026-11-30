@@ -72,3 +72,11 @@ def choose_threshold(
         n_answerable=len(answerable),
         n_unanswerable=len(unanswerable),
     )
+    
+def pick_signal(auc_rerank: float, auc_dense: float, *, margin: float = 0.05) -> str:
+    """Rule 1 of decision note 0004: use the dense signal only if it is clearly better.
+
+    Within the margin we keep the reranker score, because the pipeline already computes it.
+    The rounding keeps 0.85 - 0.80 from falling just under 0.05 through float error.
+    """
+    return "dense" if round(auc_dense - auc_rerank, 9) >= margin else "rerank"

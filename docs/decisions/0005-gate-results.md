@@ -38,3 +38,7 @@ row was changed or re-run.
 ## Decision
 Use -2.757 as the starting gate threshold (traceable to row 14). Do not re-tune it before the
 final test-split run.
+
+
+## Deviation from the brief
+Migration 0006 adds `result jsonb` to `runs`. The brief's column list does not include it,but the brief's replay rule requires returning the stored result. The migration docstring records the reason.

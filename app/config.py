@@ -32,3 +32,7 @@ class Settings(BaseSettings):
     
     llm_local_only: bool = False
     allow_training_providers: bool = False
+    
+    # Starting value for the confidence gate: the best reranker score must reach it to answer.
+    # From eval_runs id 14 (commit c4ec696, dev split, in-sample). See docs/decisions/0005.
+    gate_threshold: float = -2.757

@@ -1,0 +1,155 @@
+"""The knowledge-question flow (BRIEF Flow A): retrieve, gate, answer, record.
+
+Not here yet: intent routing, the one query rewrite after a gate failure, the per-run
+deadline, the response cache. This module calls retrieval and the answer layer. It contains
+neither retrieval logic nor prompt logic.
+"""
+
+import contextlib
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import Engine
+
+from app.answer.generate import AnswerResult, ContextChunk, generate_answer
+from app.db.run_steps import record_step
+from app.db.runs import Run, finish_run
+from app.db.users import User
+from app.retrieval.embedder import Embedder
+from app.retrieval.gate import gate_passes
+from app.retrieval.rerank import Reranker
+from app.retrieval.retrieve import retrieve
+
+INTERNAL_ERROR_MESSAGE = "Something went wrong while handling your question."
+
+
+@dataclass(frozen=True)
+class Pipeline:
+    """Everything the flow needs, passed in. Tests pass a FakeLLM and a scripted reranker."""
+
+    engine: Engine
+    embedder: Embedder
+    reranker: Reranker
+    llm: Any  # anything with .chat(): the real chain or a FakeLLM
+    gate_threshold: float
+    trust_classes: Mapping[str, str] = field(default_factory=dict)  # provider name -> class
+
+
+def to_public(result: AnswerResult) -> dict[str, Any]:
+    """The only shape ever stored as a run's result and returned to the user."""
+    return {
+        "status": result.status,
+        "message": result.message,
+        "citations": [
+            {
+                "number": c.number,
+                "title": c.title,
+                "heading_path": c.heading_path,
+                "document_id": c.document_id,
+                "chunk_id": c.chunk_id,
+            }
+            for c in result.citations
+        ],
+        "ticket_offer": result.ticket_offer,
+    }
+
+
+class _Trace:
+    def __init__(self, engine: Engine, run_id: int) -> None:
+        self._engine, self._run_id, self._seq = engine, run_id, 0
+
+    def step(self, step_type: str, **fields: Any) -> None:
+        self._seq += 1
+        record_step(self._engine, self._run_id, self._seq, step_type, **fields)
+
+
+def _ms(started: float) -> float:
+    return (time.perf_counter() - started) * 1000
+
+
+def _run_status(result: AnswerResult) -> str:
+    # A degraded reply still gives the user their readable sources, so the run succeeded.
+    return "ABSTAINED" if result.status == "abstained" else "SUCCEEDED"
+
+
+def _flow(pipe: Pipeline, user: User, run: Run, trace: _Trace) -> AnswerResult:
+    started = time.perf_counter()
+    hits = retrieve(pipe.engine, pipe.embedder, pipe.reranker, run.question, user.group_ids)
+    top = ", ".join(f"{h.chunk_id}:{h.rerank_score}" for h in hits[:5])
+    trace.step(
+        "retrieve",
+        input_summary=f"groups={len(user.group_ids)}",
+        output_summary=f"{len(hits)} kept [{top}]",
+        latency_ms=_ms(started),
+    )
+
+    best = hits[0].rerank_score if hits else None
+    passed = gate_passes(best, threshold=pipe.gate_threshold)
+    verdict = "pass" if passed else "fail"
+    trace.step("gate", output_summary=f"{verdict} best={best} threshold={pipe.gate_threshold}")
+    if not passed:
+        return AnswerResult("abstained", "no_relevant_context", None, ())  # no LLM call at all
+
+    chunks = [
+        ContextChunk(str(h.chunk_id), str(h.document_id), h.title, h.heading_path, h.text)
+        for h in hits
+    ]
+    result = generate_answer(pipe.llm, run.question, chunks)
+    for call in result.llm_calls:
+        trace.step(
+            "llm",
+            tokens_in=call.tokens_in,
+            tokens_out=call.tokens_out,
+            latency_ms=call.latency_ms,
+            provider=call.provider,
+            model=call.model,
+            trust_class=pipe.trust_classes.get(call.provider),
+            cached=call.cached,
+        )
+    if result.error:  # all providers failed, or the citation check failed twice
+        trace.step("answer_check", output_summary=result.outcome, error=result.error)
+    return result
+
+
+def answer_question(pipe: Pipeline, user: User, run: Run) -> dict[str, Any]:
+    """Run one knowledge question to the end and store the outcome on the run.
+
+    Only the user's groups reach retrieval. No identity reaches the LLM.
+    """
+    trace = _Trace(pipe.engine, run.id)
+    try:
+        result = _flow(pipe, user, run, trace)
+    except Exception as exc:
+        # A failure is recorded, never left as a run that says RUNNING forever. Only the
+        # exception type is stored: its message could contain user or document text.
+        with contextlib.suppress(Exception):
+            trace.step("error", error=type(exc).__name__)
+            finish_run(
+                pipe.engine,
+                run.id,
+                status="FAILED",
+                outcome="internal_error",
+                result={
+                    "status": "failed",
+                    "message": INTERNAL_ERROR_MESSAGE,
+                    "citations": [],
+                    "ticket_offer": False,
+                },
+            )
+        raise
+
+    public = to_public(result)
+    calls = result.llm_calls
+    finish_run(
+        pipe.engine,
+        run.id,
+        status=_run_status(result),
+        outcome=result.outcome,
+        result=public,
+        provider=calls[-1].provider if calls else None,
+        model=calls[-1].model if calls else None,
+        total_tokens=sum(c.tokens_in + c.tokens_out for c in calls) if calls else None,
+    )
+    return public

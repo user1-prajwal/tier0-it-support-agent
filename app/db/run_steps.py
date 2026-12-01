@@ -1,0 +1,56 @@
+"""Writing the run trace. Each step is committed on its own, so a crash keeps what happened.
+
+Summaries are short on purpose: ids, counts and scores, never document text or the question.
+"""
+
+from sqlalchemy import Engine, text
+
+_INSERT = text(
+    """
+    INSERT INTO run_steps (run_id, seq, step_type, input_summary, output_summary, latency_ms,
+                           tokens_in, tokens_out, provider, model, trust_class, cached, error)
+    VALUES (:run_id, :seq, :step_type, :input_summary, :output_summary, :latency_ms,
+            :tokens_in, :tokens_out, :provider, :model, :trust_class, :cached, :error)
+    """
+)
+_MAX_TEXT = 500
+
+
+def _clip(value: str | None) -> str | None:
+    return None if value is None else value[:_MAX_TEXT]
+
+
+def record_step(
+    engine: Engine,
+    run_id: int,
+    seq: int,
+    step_type: str,
+    *,
+    input_summary: str | None = None,
+    output_summary: str | None = None,
+    latency_ms: float | None = None,
+    tokens_in: int | None = None,
+    tokens_out: int | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+    trust_class: str | None = None,
+    cached: bool = False,
+    error: str | None = None,
+) -> None:
+    params = {
+        "run_id": run_id,
+        "seq": seq,
+        "step_type": step_type,
+        "input_summary": _clip(input_summary),
+        "output_summary": _clip(output_summary),
+        "latency_ms": latency_ms,
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "provider": provider,
+        "model": model,
+        "trust_class": trust_class,
+        "cached": cached,
+        "error": _clip(error),
+    }
+    with engine.begin() as conn:
+        conn.execute(_INSERT, params)

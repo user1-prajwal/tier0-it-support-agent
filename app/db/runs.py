@@ -59,6 +59,13 @@ _FINISH = text(
     RETURNING id
     """
 )
+_GET = text(
+    """
+    SELECT id, user_id, question, status, outcome, result
+    FROM runs
+    WHERE id = :id AND user_id = :user_id
+    """
+)
 
 
 def create_or_get_run(
@@ -117,3 +124,9 @@ def finish_run(
     }
     with engine.begin() as conn:
         return conn.execute(_FINISH, params).first() is not None
+    
+def get_run(engine: Engine, run_id: int, *, user_id: int) -> Run | None:
+    """Read a run, but only if it belongs to this user. Someone else's run looks like no run."""
+    with engine.connect() as conn:
+        row = conn.execute(_GET, {"id": run_id, "user_id": user_id}).first()
+    return Run(*row) if row else None

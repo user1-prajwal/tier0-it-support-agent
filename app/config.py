@@ -36,3 +36,7 @@ class Settings(BaseSettings):
     # Starting value for the confidence gate: the best reranker score must reach it to answer.
     # From eval_runs id 14 (commit c4ec696, dev split, in-sample). See docs/decisions/0005.
     gate_threshold: float = -2.757
+
+    # POST /chat limits. Each question costs model calls, so one user gets a bounded rate.
+    chat_max_requests_per_minute: int = 20
+    max_question_chars: int = 1000

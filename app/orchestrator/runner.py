@@ -7,7 +7,7 @@ neither retrieval logic nor prompt logic.
 
 import contextlib
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -35,6 +35,9 @@ class Pipeline:
     llm: Any  # anything with .chat(): the real chain or a FakeLLM
     gate_threshold: float
     trust_classes: Mapping[str, str] = field(default_factory=dict)  # provider name -> class
+    # Optional. Given an opaque scope string, returns the client for the ANSWER call: `llm`
+    # wrapped in a cache. None means use `llm` as it is. Other calls never get a cache.
+    llm_for_answers: Callable[[str], Any] | None = None
 
 
 def to_public(result: AnswerResult) -> dict[str, Any]:
@@ -96,7 +99,8 @@ def _flow(pipe: Pipeline, user: User, run: Run, trace: _Trace) -> AnswerResult:
         ContextChunk(str(h.chunk_id), str(h.document_id), h.title, h.heading_path, h.text)
         for h in hits
     ]
-    result = generate_answer(pipe.llm, run.question, chunks)
+    llm = pipe.llm if pipe.llm_for_answers is None else pipe.llm_for_answers(f"user:{user.id}")
+    result = generate_answer(llm, run.question, chunks)
     for call in result.llm_calls:
         trace.step(
             "llm",
@@ -105,7 +109,8 @@ def _flow(pipe: Pipeline, user: User, run: Run, trace: _Trace) -> AnswerResult:
             latency_ms=call.latency_ms,
             provider=call.provider,
             model=call.model,
-            trust_class=pipe.trust_classes.get(call.provider),
+            # A cache hit sends nothing anywhere, so it is local whatever provider first answered.
+            trust_class="local" if call.cached else pipe.trust_classes.get(call.provider),
             cached=call.cached,
         )
     if result.error:  # all providers failed, or the citation check failed twice

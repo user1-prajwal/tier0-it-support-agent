@@ -40,3 +40,8 @@ class Settings(BaseSettings):
     # POST /chat limits. Each question costs model calls, so one user gets a bounded rate.
     chat_max_requests_per_minute: int = 20
     max_question_chars: int = 1000
+    
+
+    # Answer cache (BRIEF section 10). "eval_only" caches only evaluation runs.
+    llm_cache: Literal["off", "answers", "eval_only"] = "answers"
+    llm_cache_ttl_seconds: int = 86400

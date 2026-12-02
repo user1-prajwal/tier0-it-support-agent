@@ -6,6 +6,7 @@ from pathlib import Path
 
 from sqlalchemy import Connection, Engine, text
 
+from app.db.llm_cache import clear_namespace
 from app.db.vector import to_pgvector
 from app.ingest.loader import CLASSIFICATION_GROUPS, DocumentError, parse_document
 from app.retrieval.chunker import chunk_markdown
@@ -72,6 +73,10 @@ def ingest_file(engine: Engine, path: Path, root: Path, embedder: Embedder) -> I
                 text("UPDATE documents SET status = 'retired', retired_at = now() WHERE id = :id"),
                 {"id": active.id},
             )
+            
+            # Cached answers may quote the version just retired: clear them in the same
+            # transaction, so the old text cannot be served after the retire commits.
+            clear_namespace(conn, "live")
 
         document_id = conn.execute(
             INSERT_DOCUMENT,

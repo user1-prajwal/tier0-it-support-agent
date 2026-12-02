@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import Engine
 
+from app.api.http import UNPROCESSABLE
 from app.auth.deps import current_user, get_settings
 from app.auth.ratelimit import RequestLimiter
 from app.config import Settings
@@ -79,7 +80,7 @@ def chat(
         )
     if len(body.question) > settings.max_question_chars:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            UNPROCESSABLE,
             f"The question is longer than {settings.max_question_chars} characters.",
         )
 
@@ -101,7 +102,7 @@ def chat(
         )
     except IdempotencyConflict:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            UNPROCESSABLE,
             "This Idempotency-Key was already used with a different request.",
         ) from None
 

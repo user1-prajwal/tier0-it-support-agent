@@ -45,3 +45,30 @@ class Settings(BaseSettings):
     # Answer cache (BRIEF section 10). "eval_only" caches only evaluation runs.
     llm_cache: Literal["off", "answers", "eval_only"] = "answers"
     llm_cache_ttl_seconds: int = 86400
+    
+
+    # LLM providers (BRIEF section 10). Keys come from the environment, never from code.
+    llm_fallbacks: str = ""  # comma-separated names tried after llm_provider, for example "ollama"
+    groq_api_key: SecretStr | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_reasoning_effort: Literal["low", "medium", "high"] = "low"
+    ollama_base_url: str = "http://localhost:11434/v1"
+    ollama_model: str | None = None  # no default: use a name from `ollama list`
+
+    # Timeouts and deadlines. External-chain values first, local-only values after.
+    llm_connect_timeout_seconds: float = 5
+    llm_read_timeout_seconds: float = 20
+    llm_local_read_timeout_seconds: float = 60
+    llm_call_deadline_seconds: float = 30
+    llm_local_call_deadline_seconds: float = 90
+    llm_max_wait_seconds: float = 20  # longest Retry-After we will sit through
+    run_deadline_seconds: float = 60
+    run_local_deadline_seconds: float = 180
+    
+    # Gemini free tier: an API fallback that needs no download. Its terms allow training and
+    # human review of requests, so it is only used when allow_training_providers is true.
+    gemini_api_key: SecretStr | None = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    gemini_model: str | None = None  # no default: model names change, pick one from the live list
+    gemini_reasoning_effort: Literal["low", "medium", "high"] | None = None  # None: not sent

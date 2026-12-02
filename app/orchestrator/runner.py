@@ -17,6 +17,7 @@ from app.answer.generate import AnswerResult, ContextChunk, generate_answer
 from app.db.run_steps import record_step
 from app.db.runs import Run, finish_run
 from app.db.users import User
+from app.llm.deadline import DeadlineLLM
 from app.retrieval.embedder import Embedder
 from app.retrieval.gate import gate_passes
 from app.retrieval.rerank import Reranker
@@ -38,6 +39,9 @@ class Pipeline:
     # Optional. Given an opaque scope string, returns the client for the ANSWER call: `llm`
     # wrapped in a cache. None means use `llm` as it is. Other calls never get a cache.
     llm_for_answers: Callable[[str], Any] | None = None
+    # Total active processing time for one run (BRIEF section 10). Tests pass their own clock.
+    run_deadline_s: float = 60.0
+    clock: Callable[[], float] = time.monotonic
 
 
 def to_public(result: AnswerResult) -> dict[str, Any]:
@@ -78,6 +82,7 @@ def _run_status(result: AnswerResult) -> str:
 
 
 def _flow(pipe: Pipeline, user: User, run: Run, trace: _Trace) -> AnswerResult:
+    deadline_at = pipe.clock() + pipe.run_deadline_s
     started = time.perf_counter()
     hits = retrieve(pipe.engine, pipe.embedder, pipe.reranker, run.question, user.group_ids)
     top = ", ".join(f"{h.chunk_id}:{h.rerank_score}" for h in hits[:5])
@@ -99,7 +104,10 @@ def _flow(pipe: Pipeline, user: User, run: Run, trace: _Trace) -> AnswerResult:
         ContextChunk(str(h.chunk_id), str(h.document_id), h.title, h.heading_path, h.text)
         for h in hits
     ]
-    llm = pipe.llm if pipe.llm_for_answers is None else pipe.llm_for_answers(f"user:{user.id}")
+    base = pipe.llm if pipe.llm_for_answers is None else pipe.llm_for_answers(f"user:{user.id}")
+    # Every answer call, the regeneration included, must fit in what is left of the run. When it
+    # does not, generate_answer falls back to degraded mode (the readable sources, no answer).
+    llm = DeadlineLLM(base, lambda: deadline_at - pipe.clock())
     result = generate_answer(llm, run.question, chunks)
     for call in result.llm_calls:
         trace.step(

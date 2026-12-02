@@ -63,3 +63,19 @@ def test_repeated_failures_block_even_the_right_password(auth_client):
     blocked = login(auth_client, "alice@demo.local")  # the correct password
     assert blocked.status_code == 429
     assert "Retry-After" in blocked.headers
+    
+def test_a_rejected_token_leaves_its_reason_in_the_server_log_but_not_in_the_response(
+    auth_client, caplog
+):
+    caplog.set_level("INFO", logger="app.auth.deps")
+
+    response = auth_client.post(
+        "/tickets",
+        json={"summary": "s", "description": "d"},
+        headers={"Authorization": "Bearer not.a.token", "Idempotency-Key": "key-0001-abcdef"},
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated."}  # the caller learns nothing
+    assert "token rejected:" in caplog.text  # the operator learns the reason
+    assert "not.a.token" not in caplog.text  # and the token itself is never logged

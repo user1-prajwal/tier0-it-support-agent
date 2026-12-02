@@ -11,7 +11,9 @@ from pydantic import SecretStr
 
 ALGORITHM = "HS256"
 MIN_SECRET_LENGTH = 32
-
+# Clocks disagree by a moment (a VM whose clock steps back, a second server a little behind). A
+# token stamped a few seconds "in the future" is still accepted; one minutes ahead is not.
+LEEWAY_SECONDS = 30
 
 class InvalidToken(Exception):
     """The token is missing, malformed, forged or expired. The caller learns no more than that."""
@@ -45,6 +47,7 @@ def decode_access_token(token: str, secret: str) -> int:
             token,
             secret,
             algorithms=[ALGORITHM],  # a fixed list: a token cannot choose its own algorithm
+            leeway=LEEWAY_SECONDS,
             options={"require": ["exp", "sub"]},
         )
         return int(payload["sub"])

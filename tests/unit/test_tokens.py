@@ -49,3 +49,14 @@ def test_an_empty_or_short_secret_is_refused():
             create_access_token(1, bad)
         with pytest.raises(ValueError):
             decode_access_token("x.y.z", bad)
+            
+
+def test_a_token_stamped_a_few_seconds_ahead_is_accepted_but_not_minutes_ahead():
+    # Two readings of one clock can disagree for a moment (a VM whose clock steps back, or a
+    # second server a little behind). A small tolerance absorbs that without accepting nonsense.
+    slightly_ahead = create_access_token(42, SECRET, now=datetime.now(UTC) + timedelta(seconds=5))
+    assert decode_access_token(slightly_ahead, SECRET) == 42
+
+    far_ahead = create_access_token(42, SECRET, now=datetime.now(UTC) + timedelta(minutes=5))
+    with pytest.raises(InvalidToken):
+        decode_access_token(far_ahead, SECRET)

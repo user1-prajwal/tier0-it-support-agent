@@ -1,3 +1,4 @@
+import logging
 from functools import lru_cache
 from typing import Annotated
 
@@ -11,6 +12,7 @@ from app.config import Settings
 from app.db.session import get_engine
 from app.db.users import User, get_user_by_id
 
+logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)  # we answer a missing token ourselves, with the same 401
 
 
@@ -41,10 +43,14 @@ def current_user(
         raise unauthorized
     try:
         user_id = decode_access_token(credentials.credentials, require_secret(settings.jwt_secret))
-    except InvalidToken:
+    except InvalidToken as exc:
+        # The caller learns nothing. The server log keeps the reason: an error class, never the
+        # token itself.
+        logger.info("token rejected: %s", type(exc.__cause__).__name__)
         raise unauthorized from None
 
     user = get_user_by_id(engine, user_id)
     if user is None or not user.is_active:
+        logger.info("token rejected: user %s is missing or inactive", user_id)
         raise unauthorized  # unknown and deactivated look the same as a bad token
     return user

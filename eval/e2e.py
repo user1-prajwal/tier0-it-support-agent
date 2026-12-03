@@ -44,6 +44,11 @@ def verdict(o: Outcome) -> str:
     return "error"
 
 
+def hand_check_sample(answered_ids: list[str], every: int = 4) -> list[str]:
+    """The questions the author reads by hand (decision 0006): every fourth answered one by id."""
+    return sorted(answered_ids)[::every]
+
+
 def _rate(part: int, whole: int) -> float | None:
     return part / whole if whole else None  # no question of that kind ran: no rate, not 0 or 100
 

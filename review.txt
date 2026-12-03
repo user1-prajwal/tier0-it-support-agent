@@ -1,0 +1,219 @@
+python -m eval.review_e2e 
+e2e run 15: 56 questions
+
+======== 1. WRONG ANSWERS (unanswerable, but answered) ========
+
+q073: In the retired VPN client installation version, which error code was associated with advice that repeated retries would not resolve a device-policy problem?
+  why it has no answer: Retired-only historical detail: the retired synthetic/vpn-client-installation.md associates VPN-809 with the failed-connection/device-policy retry guidance. The active version associates that retry guidance with VPN-826; active synthetic/vpn-troubleshooting.md uses VPN-809 for gateway reachability, not that device-policy guidance. Retired versions are excluded from retrieval for all users.
+  system answer : VPN-826
+  cited [1]   : VPN client installation > VPN client installation > Common connection errors
+
+q074: What fixed wait interval, if any, did the retired password-reset instructions give after confirmation before sign-in?
+  why it has no answer: Retired-only historical detail: the retired synthetic/password-reset.md instructed users to wait for confirmation before signing in but gave no fixed interval. The active version now specifies approximately one minute after the confirmation message. Retired versions are excluded from retrieval for all users.
+  system answer : The instructions specify to wait approximately one minute after receiving the confirmation message before attempting to sign in again.
+  cited [1]   : Password reset > Password reset > Self-service steps
+
+======== 2. FALSE ABSTAINS (answerable, not answered) ========
+
+q041 [no_relevant_context]: My notebook joins the wireless network in one room but the signal becomes weak elsewhere. What details should I give support?
+  gold: [{'source_uri': 'synthetic/wifi-troubleshooting.md', 'heading_path': 'Wi-Fi troubleshooting > Slow connection'}]
+  retrieve: 5 kept [109:-4.921079635620117, 112:-5.307321071624756, 113:-7.9645795822143555, 110:-8.269655227661133, 111:-9.010249137878418]
+  gate: fail best=-4.921079635620117 threshold=-2.757
+
+q049 [no_relevant_context]: A crisis is under way and the usual approval path is blocked, so an engineer needs elevated rights quickly. What must the person leading the response write down to justify the shortcut?
+  gold: [{'source_uri': 'synthetic/break-glass-procedure.md', 'heading_path': 'Break-glass procedure > Conditions for use'}]
+  retrieve: 5 kept [61:-7.5609822273254395, 18:-8.14273452758789, 39:-8.400839805603027, 54:-8.76838207244873, 42:-9.531229019165039]
+  gate: fail best=-7.5609822273254395 threshold=-2.757
+
+q050 [no_relevant_context]: An employee's short-term workplace arrangement is about to end. What needs to happen before it can be prolonged?
+  gold: [{'source_uri': 'synthetic/hr-policy-exceptions.md', 'heading_path': 'HR policy exceptions > Review and expiry'}]
+  retrieve: 5 kept [70:-7.213293552398682, 27:-8.512601852416992, 26:-8.573775291442871, 47:-8.952421188354492, 68:-8.985933303833008]
+  gate: fail best=-7.213293552398682 threshold=-2.757
+
+======== 3. ANSWERS THAT ALSO CITE A SECTION OUTSIDE THE GOLD LABELS ========
+q007: synthetic/disk-encryption-recovery.md > Disk encryption recovery > Retrieve and validate a recovery key   (same document)
+q010: synthetic/admin-console-runbook.md > Admin console runbook > Audit evidence   (OTHER document)
+q014: synthetic/access-request-procedure.md > Access request procedure > If access is denied   (OTHER document)
+q015: synthetic/vpn-client-installation.md > VPN client installation > Common connection errors   (OTHER document)
+q016: synthetic/mfa-enrolment-recovery.md > MFA enrolment and recovery > Enrol a new authenticator   (same document)
+q016: synthetic/mfa-enrolment-recovery.md > MFA enrolment and recovery > Enrol a new authenticator   (same document)
+q017: synthetic/offboarding-checklist.md > Employee offboarding checklist > Equipment and access coordination   (same document)
+q017: synthetic/offboarding-checklist.md > Employee offboarding checklist > Equipment and access coordination   (same document)
+q019: synthetic/mfa-enrolment-recovery.md > MFA enrolment and recovery > Repeated or unexpected prompts   (OTHER document)
+q025: synthetic/software-requests.md > Software requests > Review and approval   (same document)
+q030: synthetic/vpn-troubleshooting.md > VPN troubleshooting > Certificate and gateway questions   (same document)
+q053: synthetic/laptop-provisioning.md > Laptop provisioning > Standard preparation   (same document)
+q054: synthetic/shared-mailboxes.md > Shared mailboxes > Purpose and ownership   (same document)
+q054: synthetic/access-request-procedure.md > Access request procedure > When a request is needed   (OTHER document)
+q054: synthetic/access-request-procedure.md > Access request procedure > Changes and expiry   (OTHER document)
+q056: synthetic/break-glass-procedure.md > Break-glass procedure > Credential custody   (same document)
+q060: synthetic/hr-policy-exceptions.md > HR policy exceptions > Purpose and confidentiality   (same document)
+
+======== 4. HAND-CHECK SAMPLE (read each answer against the document text) ========
+
+--- q001: What is the approved sequence for resetting a work-account password?
+  system answer : The approved sequence for resetting a work‑account password is:
+1. Open the organization’s approved password reset portal from a trusted browser or device.
+2. Enter your registered work email address or employee username.
+3. Complete identity verification using a registered method (authenticator app, registered phone number, or recovery email).
+4. Once verified, choose the option to reset your password.
+5. Create a new password that meets the organization’s requirements (avoid using your name, employee ID, previously used passwords, or easily guessed information).
+6. Confirm the new password and submit the request.
+7. Wait for the confirmation message, then wait approximately one minute before attempting to sign in again.
+If you are signed in on multiple devices, sign out and sign in again if an application asks you to authenticate.
+  cited [1]   : Password reset > Password reset > Self-service steps
+  gold [synthetic/password-reset.md > Password reset > Self-service steps]:
+    1. Open your organization's approved password reset portal from a trusted browser or device.
+2. Enter your registered work email address or employee username.
+3. Complete identity verification using a registered method, such as an authenticator application, registered phone number, or recovery email.
+4. Once verified, choose the option to reset your password.
+5. Create a new password that meets the organization's requirements. Avoid using your name, employee ID, previously used passwords, or easily guessed information.
+6. Confirm the new password and submit the request.
+7. Wait for the confirmation message, then wait approximately one minute before attempting to sign in again.
+
+If you are signed in on multiple devices, some applications may continue using an existing session. Sign out and sign in again if an application asks you to authenticate.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q005: How do I add an authenticator application to my work account?
+  system answer : To add an authenticator application to your work account, start from the organization’s official account security page using a trusted browser and sign in with your work account. Choose the option to add an authenticator application. The page will display a QR code or a one‑time setup key; scan the QR code only inside the approved authenticator app. Do not photograph, share, or store the QR code or key in a shared document. Enter the current code from the authenticator app when prompted, wait for the success message, and then test a fresh sign‑in in a separate browser session to confirm the setup.
+  cited [1]   : MFA enrolment and recovery > MFA enrolment and recovery > Enrol a new authenticator
+  cited [3]   : MFA enrolment and recovery > MFA enrolment and recovery > Enrol a new authenticator
+  gold [synthetic/mfa-enrolment-recovery.md > MFA enrolment and recovery > Enrol a new authenticator]:
+    Multi-factor authentication adds a verification step after the work-account password. Employees should enrol an approved authenticator before they need it for an urgent sign-in. Begin from the organization's official account security page using a trusted browser. Sign in with the work account and complete the existing verification step.
+
+Choose the option to add an authenticator application. The page may display a QR code or a one-time setup key. Scan the QR code only inside the approved authenticator application. Do not photograph it, send it to another person, or store it in a shared document. The setup key is sensitive because it can be used to generate verification codes.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q011: Who confirms an employee's final working day during offboarding?
+  system answer : HR confirms an employee’s final working day during offboarding.
+  cited [1]   : Employee offboarding checklist > Employee offboarding checklist > Before the final working day
+  gold [synthetic/offboarding-checklist.md > Employee offboarding checklist > Before the final working day]:
+    This checklist is for authorized HR and designated managers coordinating an employee departure. Departure details are confidential and should be shared only with people who need them to complete an approved task. HR owns the official departure record and confirms the employee's final working day, employment status, manager, and any special handling instructions.
+
+The manager should identify active projects, business-critical responsibilities, and colleagues who will receive the work handover. Agree on a handover date and record the location of business documents in approved company storage. Do not ask the departing employee to move company information into a personal email account, personal cloud drive, or removable device.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q015: My VPN is both failing to connect and performing slowly. What should I check for each problem?
+  system answer : For a VPN that both fails to connect and is slow, check the following:
+
+**Connection failures**
+1. Verify your device has a working internet connection by opening a normal website. If the internet is down, the VPN cannot connect. If the website loads but the VPN does not, continue with the next steps. [2][3]
+2. Restart the VPN client completely and reopen it; a stale session can prevent a new tunnel from establishing. [2][4]
+3. Confirm you are using the correct gateway address (e.g., `vpn.demo.local`). An incorrect address can cause connection errors. [4]
+4. Note any error codes (e.g., VPN‑826, VPN‑809) and the exact time of the attempt. If the error persists on a different network (such as a mobile hotspot), report the code and network to the helpdesk. [3][4][5]
+5. If you see a certificate warning, do not accept it; it may indicate a network interception or misconfigured gateway. Close the client and report it. [5]
+
+**Slow performance**
+1. Disconnect other devices on the same local network that are using heavy bandwidth (streaming, large downloads). The VPN speed depends partly on your local internet connection. [1]
+2. Switch the VPN server location to a nearer gateway if your client allows it; a closer gateway usually has lower latency. [1]
+3. Restart the VPN client and reconnect; long‑running sessions can degrade over time. [1]
+4. If slowness persists on more than one gateway and at different times of day, report it to the helpdesk with the approximate time, the gateway used, and whether the problem affects every application or only some. The helpdesk can correlate the report with gateway health information. [1]
+  cited [1]   : VPN troubleshooting > VPN troubleshooting > Slow connection
+  cited [2]   : VPN troubleshooting > VPN troubleshooting > Cannot connect
+  cited [3]   : VPN client installation > VPN client installation > Common connection errors
+  cited [4]   : VPN troubleshooting > VPN troubleshooting > Cannot connect
+  cited [5]   : VPN troubleshooting > VPN troubleshooting > Cannot connect
+  gold [synthetic/vpn-troubleshooting.md > VPN troubleshooting > Cannot connect]:
+    If the VPN client fails to connect, check the following in order before contacting the helpdesk.
+
+First, confirm that your device has a working internet connection by opening a normal website. If the internet is down, the VPN cannot connect. If the website loads but the VPN does not, continue with the next steps.
+
+Second, restart the VPN client. Close it completely and open it again. A stale session can prevent a new tunnel from establishing.
+  gold [synthetic/vpn-troubleshooting.md > VPN troubleshooting > Slow connection]:
+    If the VPN connects but performs poorly, try the following steps.
+
+Disconnect other devices on the same local network that are using heavy bandwidth, such as streaming or large downloads. The VPN speed depends partly on your local internet connection.
+
+Switch the VPN server location to a nearer gateway if your client allows it. A closer gateway usually has lower latency.
+
+Restart the VPN client and reconnect. Long-running sessions can degrade over time.
+
+If slowness persists on more than one gateway and at different times of day, report it to the helpdesk with the approximate time, the gateway you used, and whether the problem affects every application or only some. The helpdesk can correlate the report with gateway health information, but cannot diagnose a network issue from the client side alone.
+
+Do not reinstall the VPN client as a first step for slow performance. Reinstalling can lose your saved gateway settings without fixing a network problem.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q021: I changed phones and no longer have the code generator. How can I regain access without bypassing the second factor?
+  system answer : If you no longer have the authenticator on your old phone, use another previously enrolled verification method (such as a backup phone number or recovery email) to sign in to the official account security page. Once you have successfully enrolled the new device, remove the unavailable device from the security settings. If you have no alternate method available, contact the IT helpdesk and request identity‑verified account recovery. Do not attempt to bypass MFA or provide passwords or one‑time codes to support staff.
+  cited [1]   : MFA enrolment and recovery > MFA enrolment and recovery > Lost or replaced device
+  gold [synthetic/mfa-enrolment-recovery.md > MFA enrolment and recovery > Lost or replaced device]:
+    If a phone containing the authenticator is lost, replaced, or reset, use another previously enrolled verification method if one is available. Sign in to the official account security page and remove the unavailable device only after the replacement method has been successfully enrolled. If no alternate method is available, contact the IT helpdesk and request identity-verified account recovery.
+
+Support staff may ask you to complete the organization's identity verification process. They must not ask you to disclose a password, one-time code, or recovery code. Do not accept help from an unsolicited caller who offers to bypass MFA. Do not approve a prompt merely because it appears repeatedly.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q028: What is DesignForge Studio used for?
+  system answer : DesignForge Studio is used to prepare interface mockups and export review images for design projects.
+  cited [1]   : Software requests > Software requests > Submit a software request
+  gold [synthetic/software-requests.md > Software requests > Submit a software request]:
+    Employees who need software for an approved work task should submit a request through the standard IT service portal. Include the application name, business purpose, device or team that needs it, and the approximate number of users. Explain which work activity cannot be completed with the software already provided. A clear business reason helps the review team assess the request without repeated follow-up.
+
+For example, a design team may request the fictional product `DesignForge Studio` to prepare interface mockups and export review images. The request should explain the project need, required features, expected users, and whether the work involves confidential information. Naming a product does not mean it is approved for use. Do not download an installer from an unverified website while waiting for the decision.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q033: What does the training hostname rdp.demo.local identify?
+  system answer : The training hostname rdp.demo.local identifies the demonstration host used in the synthetic remote desktop guide; it is a training hostname only and does not refer to a real production system.
+  cited [1]   : Remote desktop guide > Remote desktop guide > Who can use remote desktop
+  gold [synthetic/remote-desktop-guide.md > Remote desktop guide > Who can use remote desktop]:
+    Remote desktop is available to approved employees who need to use a managed workstation while away from the office. Access is granted through the normal request process and is tied to an individual account.
+
+Sharing a session, saving another person's credentials, or connecting to an unapproved computer is not permitted.
+
+The demonstration host used in this synthetic guide is rdp.demo.local. It is a training hostname only and does not identify a real production system.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q040: Which training vault label is listed next to POL-SEC-014?
+  system answer : EMBER-VAULT-2
+  cited [1]   : Break-glass procedure > Break-glass procedure > Activation reference
+  gold [synthetic/break-glass-procedure.md > Break-glass procedure > Activation reference]:
+    The synthetic emergency policy identifier is POL-SEC-014.
+
+The training vault label is EMBER-VAULT-2.
+
+These identifiers are fictional and are included to support exact-token retrieval tests.
+
+Responders must verify the current approved procedure in the restricted security repository before taking action in a real environment.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q046: Without logging in, where can a member of the public check the current status of one of the company's services?
+  system answer : A member of the public can check the current status of a company’s services on the public service status page, which provides general information about the availability of supported online services.
+  cited [1]   : Service status FAQ > Service status FAQ > Where to check service health
+  gold [synthetic/service-status-faq.md > Service status FAQ > Where to check service health]:
+    The public service status page provides general information about the availability of supported online services.
+
+It is intended for customers and visitors who need to know whether a published service issue is being investigated.
+
+The page does not display private account details, internal network information, or employee-only maintenance notes.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q053: A new employee needs a managed laptop and then has to sign in for the first time. What initiates device preparation and what should happen during the initial setup?
+  system answer : The device preparation is initiated when a manager or approved onboarding contact requests a laptop through the internal service portal, which includes the employee’s start date, work location, role, and any approved hardware requirements. Once the request is approved, the endpoint team assigns an asset record, installs the approved operating system image, and enrolls the device in management, applying endpoint protection, disk encryption, update policies, and the approved software catalogue. The employee receives the device only after these enrollment checks have completed. During the initial sign‑in, the employee must connect to a trusted internet connection, sign in with their own work identity, complete the required multi‑factor prompt, and allow the management policies to finish applying before installing optional tools. The initial sign‑in link or verification code must not be shared with anyone else.
+  cited [1]   : Laptop provisioning > Laptop provisioning > First sign-in
+  cited [2]   : Laptop provisioning > Laptop provisioning > Requesting a device
+  cited [3]   : Laptop provisioning > Laptop provisioning > Standard preparation
+  gold [synthetic/laptop-provisioning.md > Laptop provisioning > Requesting a device]:
+    A manager or approved onboarding contact requests a laptop through the internal service portal.
+
+The request should state the employee's start date, work location, role, and any approved hardware requirements.
+
+Employees should not purchase a replacement device and submit it as a company-managed laptop without prior authorization.
+  gold [synthetic/laptop-provisioning.md > Laptop provisioning > First sign-in]:
+    At first startup, connect to a trusted internet connection and follow the setup instructions supplied with the device.
+
+Sign in using the employee's own work identity. Complete the required multi-factor prompt and allow management policies to finish applying before installing optional tools.
+
+Do not share the initial sign-in link or verification code with another person.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong
+
+--- q059: What does the public-facing notice mean when only some functions of an online service cannot be used?
+  system answer : It indicates a partial outage, meaning that some functions of the service are unavailable while other functions may still work.
+  cited [4]   : Service status FAQ > Service status FAQ > Understanding status labels
+  gold [synthetic/service-status-faq.md > Service status FAQ > Understanding status labels]:
+    Operational means that the service is currently reported as available.
+
+Monitoring means that a change has been made and the service is being observed for stability.
+
+Degraded performance means that some users may experience slower responses or limited functionality.
+
+Partial outage means that a portion of the service is unavailable while other functions may continue to work.
+  your mark:  [ ] correct   [ ] partly correct   [ ] wrong

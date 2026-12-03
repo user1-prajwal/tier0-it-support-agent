@@ -5,7 +5,7 @@
     python -m eval.review_e2e | tee review.txt
 
 Read-only. Four parts: wrong answers, false abstains, citations outside the gold labels, and the
-hand-check sample (every fourth answered question) with the gold text next to the answer.
+hand-check sample (every fourth answered question) with the full text of each cited chunk.
 Replies come from the most recent e2e run of each question in the `runs` table.
 """
 
@@ -25,9 +25,9 @@ TRACE_SQL = text(
     "SELECT step_type, output_summary FROM run_steps "
     "WHERE run_id = :id AND step_type IN ('retrieve', 'gate') ORDER BY seq"
 )
-GOLD_TEXT_SQL = text(
-    "SELECT c.text FROM chunks c JOIN documents d ON d.id = c.document_id "
-    "WHERE d.status = 'active' AND d.source_uri = :uri AND c.heading_path = :heading"
+CHUNK_SQL = text(
+    "SELECT d.source_uri, c.heading_path, c.text FROM chunks c "
+    "JOIN documents d ON d.id = c.document_id WHERE c.id = :id"
 )
 
 
@@ -102,14 +102,23 @@ def main(argv: list[str] | None = None) -> int:
                 lines.append(f"{q['question_id']}: {uri} > {section}   ({where})")
     print("\n".join(lines) or "none")
 
-    heading("4. HAND-CHECK SAMPLE (read each answer against the document text)")
+    heading("4. HAND-CHECK SAMPLE (is every claim in the answer in the cited text?)")
     for qid in hand_check_sample([q["question_id"] for q in answered]):
         print(f"\n--- {qid}: {raw[qid]['question']}")
-        show_reply(reply_of(engine, qid)[1])
-        for uri, section in rows[qid]["gold"]:
+        reply = reply_of(engine, qid)[1]
+        print(f"  system answer : {reply.get('message')}")
+        gold = {tuple(g) for g in rows[qid]["gold"]}
+        cited = set()
+        for c in reply.get("citations") or []:
             with engine.connect() as conn:
-                body = conn.execute(GOLD_TEXT_SQL, {"uri": uri, "heading": section}).scalar()
-            print(f"  gold [{uri} > {section}]:\n    {(body or '(not found)').strip()}")
+                chunk = conn.execute(CHUNK_SQL, {"id": int(c["chunk_id"])}).one()
+            section = (chunk.source_uri, chunk.heading_path)
+            cited.add(section)
+            label = "gold section" if section in gold else "NOT a gold section"
+            print(f"  cited [{c['number']}] ({label}) {section[0]} > {section[1]}:")
+            print(f"    {chunk.text.strip()}")
+        for uri, section in sorted(gold - cited):
+            print(f"  gold section not cited: {uri} > {section}")
         print("  your mark:  [ ] correct   [ ] partly correct   [ ] wrong")
     return 0
 

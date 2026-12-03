@@ -133,3 +133,16 @@ def test_bad_request_is_not_retried_but_the_next_provider_still_gets_a_chance():
     a, b = Scripted("a", [bad()], clock), Scripted("b", [ok("b")], clock)
     assert make([a, b], clock).chat(MSG).provider == "b"
     assert len(a.calls) == 1 and clock.sleeps == []
+
+
+def test_a_rate_limit_without_retry_after_moves_on_at_once_without_waiting():
+    clock = FakeClock()
+    a, b = Scripted("a", [rate_limited(None)], clock), Scripted("b", [ok("b")], clock)
+    assert make([a, b], clock).chat(MSG).provider == "b"
+    assert clock.sleeps == [] and len(a.calls) == 1  # no retry on a, and no waiting
+
+    clock = FakeClock()  # as the only provider, the call fails at once instead of waiting
+    a = Scripted("a", [rate_limited(None)], clock)
+    with pytest.raises(AllProvidersFailed):
+        make([a], clock).chat(MSG)
+    assert clock.sleeps == [] and len(a.calls) == 1

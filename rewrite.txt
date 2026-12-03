@@ -1,0 +1,80 @@
+python -m eval.run_rewrite 
+baseline: e2e run 15. Trying 14 questions (3 answerable, 11 unanswerable).
+
+q041 answerable (run 15 verdict: false_abstain)
+  query : Notebook wireless network signal weak in other rooms.
+  gate  : best -4.92 -> -6.49 (threshold -2.757) fail
+  result: no_relevant_context
+
+q049 answerable (run 15 verdict: false_abstain)
+  query : What documentation must the response lead record to justify an emergency elevated rights shortcut?
+  gate  : best -7.56 -> -5.17 (threshold -2.757) fail
+  result: no_relevant_context
+
+q050 answerable (run 15 verdict: false_abstain)
+  query : What steps must be completed before a short-term workplace arrangement can be extended?
+  gate  : best -7.21 -> -5.78 (threshold -2.757) fail
+  result: no_relevant_context
+
+q061 unanswerable (run 15 verdict: correct_abstain)
+  query : work-account reset portal minimum password length required character classes
+  gate  : best -3.47 -> -2.51 (threshold -2.757) PASS
+  result: model_declined
+
+q062 unanswerable (run 15 verdict: correct_abstain)
+  query : Number of recovery codes issued upon authenticator enrollment and expiration date of those codes
+  gate  : best 1.50 -> -1.39 (threshold -2.757) PASS
+  result: model_declined
+
+q063 unanswerable (run 15 verdict: correct_abstain)
+  query : Which Wi‑Fi frequency band and channel should be selected when the employee network is slow?
+  gate  : best -2.85 -> -2.23 (threshold -2.757) PASS
+  result: model_declined
+
+q064 unanswerable (run 15 verdict: correct_abstain)
+  query : Northstar Connect manual DNS server address internal hostnames not resolve after connecting
+  gate  : best -1.62 -> 0.34 (threshold -2.757) PASS
+  result: model_declined
+
+q067 unanswerable (run 15 verdict: correct_abstain)
+  query : Connect laptop to conference‑room display and enable room audio for hybrid meeting.
+  gate  : best -9.02 -> -10.69 (threshold -2.757) fail
+  result: no_relevant_context
+
+q068 unanswerable (run 15 verdict: correct_abstain)
+  query : Enroll personal smartphone in company MDM and install work profile.
+  gate  : best -2.88 -> -4.32 (threshold -2.757) fail
+  result: no_relevant_context
+
+q069 unanswerable (run 15 verdict: correct_abstain)
+  query : Restore deleted file from company cloud drive.
+  gate  : best -8.17 -> -8.48 (threshold -2.757) fail
+  result: no_relevant_context
+
+q070 unanswerable (run 15 verdict: correct_abstain)
+  query : Aster Admin console restricted audit record fields required in audit record query
+  gate  : best -11.18 -> -11.20 (threshold -2.757) fail
+  result: no_relevant_context
+
+q071 unanswerable (run 15 verdict: correct_abstain)
+  query : checkpoint fails during VPN gateway maintenance operator what should do instead of improvising configuration change
+  gate  : best -0.17 -> 0.74 (threshold -2.757) PASS
+  result: model_declined
+
+q073 unanswerable (run 15 verdict: wrong_answer)
+  query : retired VPN client installation version error code repeated retries would not resolve device-policy problem
+  gate  : best 5.77 -> 7.22 (threshold -2.757) PASS
+  result: answered, cited [['synthetic/vpn-client-installation.md', 'VPN client installation > Common connection errors']]
+
+q074 unanswerable (run 15 verdict: wrong_answer)
+  query : retired password-reset instructions fixed wait interval after confirmation before sign-in
+  gate  : best 0.62 -> 2.36 (threshold -2.757) PASS
+  result: answered, cited [['synthetic/password-reset.md', 'Password reset > Self-service steps']]
+
+======== result ========
+  rescued (answered with a gold citation) : 0 []
+  answered but cited no gold section      : []
+  NEW wrong answers                       : 0 []
+  was wrong, now abstains (information)   : []
+  rule 3 of decision 0006: DO NOT BUILD - only 0 rescued, the rule needs at least 2
+recorded eval_runs id=16

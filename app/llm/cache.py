@@ -1,4 +1,4 @@
-"""A cache in front of any LLMClient, for answer-generation calls only (BRIEF section 10).
+"""A cache in front of anything with chat(), for answer-generation calls only (BRIEF section 10).
 
 This module knows nothing about users or documents. The caller passes `scope`, an opaque string
 that is part of the cache key (the orchestrator passes the asking user's id there), so a stored
@@ -15,7 +15,7 @@ import logging
 import time
 from typing import Any, Literal, Protocol
 
-from app.llm.client import LLMClient, LLMResult, Message
+from app.llm.client import Chat, LLMResult, Message
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ def _worth_caching(text: str, json_mode: bool) -> bool:
 class CachedLLM:
     def __init__(
         self,
-        inner: LLMClient,
+        inner: Chat,
         store: CacheStore,
         *,
         namespace: str,
@@ -76,9 +76,6 @@ class CachedLLM:
         self._inner, self._store = inner, store
         self._namespace, self._scope = namespace, scope
         self._model_id, self._ttl = model_id, ttl_seconds
-        self.provider = inner.provider
-        self.model = inner.model
-        self.trust_class = inner.trust_class
 
     def chat(
         self,
@@ -134,7 +131,7 @@ class CachedLLM:
 
 
 def maybe_cached(
-    inner: LLMClient,
+    inner: Chat,
     store: CacheStore,
     *,
     mode: CacheMode,
@@ -142,7 +139,7 @@ def maybe_cached(
     scope: str,
     model_id: str,
     ttl_seconds: int,
-) -> LLMClient:
+) -> Chat:
     """Apply the LLM_CACHE setting: off, answers (live and eval), or eval_only."""
     if mode == "off" or (mode == "eval_only" and namespace != "eval"):
         return inner

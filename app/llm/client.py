@@ -48,7 +48,23 @@ class BadRequest(LLMError):
     """A client-side HTTP error (400, 401, 403 ...). Repeating the same request will not help."""
 
 
+class Chat(Protocol):
+    """Anything you can send messages to: one client, a provider chain, or a wrapper."""
+
+    def chat(
+        self,
+        messages: list[Message],
+        *,
+        json_mode: bool = False,
+        max_tokens: int = 600,
+        temperature: float = 0.0,
+        timeout: float | None = None,
+    ) -> LLMResult: ...
+
+
 class LLMClient(Protocol):
+    """One real provider: it also says who it is, which the privacy layer needs."""
+
     provider: str
     model: str
     trust_class: TrustClass

@@ -7,10 +7,11 @@ idempotent, call the orchestrator, shape the reply. It contains no retrieval or 
 import logging
 import math
 import re
+import threading
 from functools import lru_cache
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import Engine
 
@@ -21,7 +22,9 @@ from app.config import Settings
 from app.db.runs import IdempotencyConflict, create_or_get_run, get_run, hash_request
 from app.db.session import get_engine
 from app.db.users import User
+from app.llm.factory import LLMConfigError, build_llm
 from app.orchestrator.runner import INTERNAL_ERROR_MESSAGE, Pipeline, answer_question
+from app.orchestrator.wiring import build_pipeline, load_embedder, load_reranker
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -54,12 +57,42 @@ def get_request_limiter() -> RequestLimiter:
     return RequestLimiter(settings.chat_max_requests_per_minute, 60)
 
 
-def get_pipeline() -> Pipeline:
-    # The real embedder, reranker and provider chain are wired in Step 9. Until then the
-    # endpoint answers 503 rather than pretending to work. Tests override this dependency.
-    raise HTTPException(
-        status.HTTP_503_SERVICE_UNAVAILABLE, "The answer service is not configured."
-    )
+_pipeline_lock = threading.Lock()
+NOT_CONFIGURED = "The answer service is not configured."
+
+
+def get_pipeline(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    engine: Annotated[Engine, Depends(get_engine)],
+) -> Pipeline:
+    """Build the Pipeline on first use, then reuse it. Tests override this dependency.
+
+    The provider settings are checked BEFORE any model is loaded, so a missing key answers 503
+    at once instead of after seconds of loading. A failure is never remembered: the next request
+    tries again, so fixing .env and restarting is not the only way out of a transient error.
+    """
+    state = request.app.state
+    pipe = getattr(state, "pipeline", None)
+    if pipe is not None:
+        return pipe
+    with _pipeline_lock:  # two first requests must not load the models twice
+        pipe = getattr(state, "pipeline", None)
+        if pipe is not None:
+            return pipe
+        try:
+            stack = build_llm(settings)
+        except LLMConfigError as exc:  # the message never holds a secret
+            logger.error("answer service not configured: %s", exc)
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, NOT_CONFIGURED) from None
+        try:
+            embedder, reranker = load_embedder(settings), load_reranker(settings)
+        except Exception as exc:  # a missing model file, a corrupt cache, no disk space
+            logger.error("could not load the retrieval models: %s", type(exc).__name__)
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, NOT_CONFIGURED) from None
+        pipe = build_pipeline(settings, engine, embedder, reranker, stack)
+        state.pipeline = pipe
+        return pipe
 
 
 @router.post("/chat")

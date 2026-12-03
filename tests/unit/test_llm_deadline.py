@@ -26,9 +26,3 @@ def test_a_call_does_not_start_when_less_than_two_seconds_remain():
     assert inner.calls == []  # the provider was never contacted
 
     assert DeadlineLLM(inner, lambda: 2.0).chat(MESSAGES).text == "ok"  # exactly 2s is enough
-
-
-def test_the_wrapper_looks_like_the_client_it_wraps():
-    inner = FakeLLM([])
-    wrapped = DeadlineLLM(inner, lambda: 10.0)
-    assert (wrapped.provider, wrapped.model, wrapped.trust_class) == ("fake", "fake", "local")

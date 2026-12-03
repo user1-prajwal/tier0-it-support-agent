@@ -8,7 +8,7 @@ the answer layer falls back to degraded mode through the path it already has.
 
 from collections.abc import Callable
 
-from app.llm.client import LLMClient, LLMResult, Message
+from app.llm.client import Chat, LLMResult, Message
 from app.llm.fallback import AllProvidersFailed
 
 MIN_CALL_SECONDS = 2.0
@@ -17,15 +17,12 @@ MIN_CALL_SECONDS = 2.0
 class DeadlineLLM:
     def __init__(
         self,
-        inner: LLMClient,
+        inner: Chat,
         time_left: Callable[[], float],
         *,
         min_seconds: float = MIN_CALL_SECONDS,
     ) -> None:
         self._inner, self._time_left, self._min = inner, time_left, min_seconds
-        self.provider = inner.provider
-        self.model = inner.model
-        self.trust_class = inner.trust_class
 
     def chat(
         self,

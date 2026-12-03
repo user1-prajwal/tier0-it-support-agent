@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import text
 
 from app.config import Settings
+from app.db.llm_cache import clear_namespace
 from app.db.runs import create_or_get_run, hash_request
 from app.db.seed import seed_demo_users
 from app.db.users import get_user_by_email
@@ -63,10 +64,12 @@ def vpn_document(add_document):
     add_document("vpn.md", "VPN guide", "internal", "Restart the vpn client and check the gateway.")
 
 
-def pipeline_for(engine, groq, **setting_overrides):
+def pipeline_for(engine, groq, *, cache_namespace="live", **setting_overrides):
     s = settings(**setting_overrides)
     stack = build_llm(s, http_client=groq.client)
-    return build_pipeline(s, engine, HashEmbedder(), FixedReranker(), stack)
+    return build_pipeline(
+        s, engine, HashEmbedder(), FixedReranker(), stack, cache_namespace=cache_namespace
+    )
 
 
 def ask(engine, pipe, email, question=QUESTION):
@@ -145,6 +148,22 @@ def test_another_user_asking_the_same_question_is_not_served_from_the_first_user
     ask(engine, pipe, "bob@demo.local")
 
     assert len(groq.requests) == 2  # the cache is per user
+
+
+def test_an_evaluation_run_caches_in_its_own_namespace_and_live_clearing_leaves_it_alone(
+    engine, vpn_document, demo_users
+):
+    groq = FakeGroq()
+    pipe = pipeline_for(engine, groq, cache_namespace="eval")
+
+    ask(engine, pipe, "alice@demo.local")
+
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT DISTINCT namespace FROM llm_cache")).scalars().all() == [
+            "eval"
+        ]
+        assert clear_namespace(conn, "live") == 0  # what a retired document triggers
+        assert clear_namespace(conn, "eval") == 1  # what `make eval-clean` does
 
 
 def test_with_the_cache_off_every_question_reaches_the_provider(engine, vpn_document, demo_users):

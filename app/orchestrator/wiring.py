@@ -44,6 +44,8 @@ def build_pipeline(
     embedder: Embedder,
     reranker: Reranker,
     stack: LLMStack,
+    *,
+    cache_namespace: str = "live",
 ) -> Pipeline:
     store = PostgresCacheStore(engine)
 
@@ -53,7 +55,7 @@ def build_pipeline(
             stack.llm,
             store,
             mode=settings.llm_cache,
-            namespace="live",
+            namespace=cache_namespace,  # the evaluation uses "eval", so live data stays apart
             scope=scope,
             model_id=stack.model_id,
             ttl_seconds=settings.llm_cache_ttl_seconds,

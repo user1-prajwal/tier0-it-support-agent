@@ -1,4 +1,4 @@
-.PHONY: up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check
+.PHONY: up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean
 
 up:
 	docker compose up -d --build --wait
@@ -38,6 +38,12 @@ gate:
 
 live-check:
 	python -m eval.live_check $(ARGS)
+
+e2e:
+	python -m eval.run_e2e $(ARGS)
+
+eval-clean:
+	python -m eval.run_e2e --clean-cache
 
 
 # .PHONY: up down lint test

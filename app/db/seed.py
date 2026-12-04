@@ -9,6 +9,7 @@ from app.auth.passwords import hash_password
 from app.config import Settings
 from app.db.demo_users import DEMO_USERS
 from app.db.session import get_engine
+from app.policy.sim import seed_sim
 
 INSERT_USER = text(
     """
@@ -57,8 +58,11 @@ def main() -> int:
     if password is None:
         print("DEMO_PASSWORD is not set. Add a demo-only password to .env (see .env.example).")
         return 1
-    created = seed_demo_users(get_engine(), password.get_secret_value())
+    engine = get_engine()
+    created = seed_demo_users(engine, password.get_secret_value())
     print(f"created {created} of {len(DEMO_USERS)} demo users")
+    accounts, services = seed_sim(engine)
+    print(f"created {accounts} simulated accounts and {services} simulated services")
     return 0
 
 

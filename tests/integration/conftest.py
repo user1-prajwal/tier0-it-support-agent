@@ -1,4 +1,3 @@
-
 import os
 from pathlib import Path
 
@@ -67,6 +66,8 @@ def clean_db(engine):
     """Empty the document tables before a test that writes rows (test database only)."""
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE users, documents, llm_cache RESTART IDENTITY CASCADE"))
+        # The simulated directory has no link to users, so CASCADE does not reach it.
+        conn.execute(text("TRUNCATE sim_group_memberships, sim_accounts, sim_services"))
 
 
 @pytest.fixture

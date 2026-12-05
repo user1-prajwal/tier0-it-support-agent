@@ -279,3 +279,39 @@ def test_ticket_fields_match_the_ticket_api():
 def test_every_listed_simulated_group_is_accepted():
     for group in SIM_GROUPS:
         assert parse_plan(plan_json("request_group_access", {"sim_group": group}))
+
+# --- what is stored for the executor: the model's arguments plus the requester's own name ------
+
+
+def test_a_group_request_is_stored_with_the_requesters_own_username():
+    from app.policy.plans import stored_args
+
+    args = {"sim_group": "vpn-users"}
+
+    assert stored_args("request_group_access", args, ALICE) == {
+        "sim_group": "vpn-users",
+        "username": "alice",
+    }
+    assert args == {"sim_group": "vpn-users"}  # the caller's dictionary is not changed
+
+
+def test_the_requesters_name_always_wins_over_any_name_in_the_arguments():
+    from app.policy.plans import stored_args
+
+    sneaky = {"sim_group": "vpn-users", "username": "carol"}
+
+    assert stored_args("request_group_access", sneaky, ALICE)["username"] == "alice"
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("unlock_account", {"username": "alice"}),
+        ("get_account_status", {"username": "alice"}),
+        ("create_ticket", VALID_ARGS["create_ticket"]),
+    ],
+)
+def test_other_tools_are_stored_exactly_as_resolved(tool, args):
+    from app.policy.plans import stored_args
+
+    assert stored_args(tool, args, BOB) == args

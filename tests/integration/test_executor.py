@@ -247,6 +247,8 @@ def test_update_ticket_adds_a_comment_and_audits_it(engine, w):
     ticket_id = created.result["ticket_id"]
     run = new_run(engine, w.alice, "2")
     args = {"ticket_id": ticket_id, "comment": "Still broken after a restart."}
+    fresh = rows(engine, "SELECT created_at, updated_at FROM tickets")[0]
+    assert fresh.updated_at == fresh.created_at  # a new ticket starts untouched
 
     out = execute_allowed(engine, w.alice, run, "update_ticket", args)
     again = execute_allowed(engine, w.alice, run, "update_ticket", args)
@@ -259,8 +261,11 @@ def test_update_ticket_adds_a_comment_and_audits_it(engine, w):
     assert (again.ran, again.result) == (False, out.result)
     assert audit(engine)[-1] == ("ticket_commented", w.alice.id, str(ticket_id))
     assert [e for e, _, _ in audit(engine)].count("ticket_commented") == 1
+    # "Was touched" is checked as "no longer equal to created_at", not "later than". The database
+    # clock can step backwards (this happened on the WSL2 and Docker machine), and the test is
+    # about whether the comment updated the ticket, not about the wall clock being monotonic.
     ticket = rows(engine, "SELECT created_at, updated_at FROM tickets")[0]
-    assert ticket.updated_at > ticket.created_at
+    assert ticket.updated_at != ticket.created_at
 
 
 def test_helpdesk_may_comment_on_anyones_ticket_but_other_roles_may_not(engine, w):

@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
 
 from app.policy.engine import Actor, username_of
-from app.policy.tools import SIM_GROUPS
+from app.policy.tools import REGISTRY, SIM_GROUPS
 
 SELF = "self"  # what the model writes for "the person asking". Code swaps in the real name.
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")  # usernames and service names
@@ -238,3 +238,15 @@ def resolve_plan(plan, user: Actor, question: str) -> ResolvedPlan:
     elif name is not None and not _mentions(question, name):
         raise InvalidPlan("the plan names an account that the question does not mention")
     return ResolvedPlan(plan.tool, args)
+
+def stored_args(tool: str, args: dict[str, Any], user: Actor) -> dict[str, Any]:
+    """The arguments saved with an invocation, and fingerprinted by the approval's args_hash.
+
+    A group request is stored together with the requester's own username, taken from the
+    session. The model never names who receives the group, and because the name is inside the
+    fingerprint, an approval is an approval for THAT person getting THAT group.
+    """
+    spec = REGISTRY.get(tool)
+    if spec is not None and spec.group_arg:
+        return {**args, "username": username_of(user)}
+    return dict(args)

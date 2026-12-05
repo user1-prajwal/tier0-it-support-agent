@@ -30,7 +30,7 @@ from app.db.audit import record_audit
 from app.db.tickets import create_ticket_in
 from app.policy.engine import Actor, Decision, decide
 from app.policy.keys import args_hash, invocation_key
-from app.policy.sim import account_status, service_status
+from app.policy.sim import account_status, grant_group, service_status, unlock_account
 
 
 class ExecutorError(Exception):
@@ -80,6 +80,7 @@ class ToolContext:
     run_id: int
     key: str  # the invocation key: also the idempotency key of what the tool writes
     request_id: str | None
+    approval_id: int | None = None  # set when a human approval authorised this run of the tool
 
 
 # --- the tools. Each takes an open connection, so its work joins transaction B ----------------
@@ -145,6 +146,39 @@ def _update_ticket(conn: Connection, ctx: ToolContext, args: dict) -> dict:
     return {"ticket_id": args["ticket_id"], "comment_id": comment_id}
 
 
+def _unlock_account(conn: Connection, ctx: ToolContext, args: dict) -> dict:
+    result = unlock_account(conn, args["username"])
+    # The actor is the approver: they authorised the change. The approval row names the requester.
+    record_audit(
+        conn,
+        actor_id=ctx.actor_id,
+        event_type="account_unlocked",
+        object_type="sim_account",
+        object_id=args["username"],
+        detail={"run_id": ctx.run_id, "approval_id": ctx.approval_id},
+        request_id=ctx.request_id,
+    )
+    return result
+
+
+def _request_group_access(conn: Connection, ctx: ToolContext, args: dict) -> dict:
+    result = grant_group(conn, args["username"], args["sim_group"])
+    record_audit(
+        conn,
+        actor_id=ctx.actor_id,
+        event_type="group_access_granted",
+        object_type="sim_account",
+        object_id=args["username"],
+        detail={
+            "run_id": ctx.run_id,
+            "approval_id": ctx.approval_id,
+            "sim_group": args["sim_group"],
+        },
+        request_id=ctx.request_id,
+    )
+    return result
+
+
 Tool = Callable[[Connection, ToolContext, dict], dict]
 # Exactly the T0 and T1 tools of the registry. A test fails if the two lists ever differ.
 TOOLS: dict[str, Tool] = {
@@ -152,6 +186,12 @@ TOOLS: dict[str, Tool] = {
     "get_account_status": _get_account_status,
     "create_ticket": _create_ticket,
     "update_ticket": _update_ticket,
+}
+# Exactly the T2 tools. They are NOT in TOOLS, so execute_allowed can never run them: only an
+# approved decision (app/policy/approvals.py) reaches these.
+APPROVED_TOOLS: dict[str, Tool] = {
+    "unlock_account": _unlock_account,
+    "request_group_access": _request_group_access,
 }
 
 # --- the invocation row -----------------------------------------------------------------------
@@ -202,30 +242,86 @@ def _ticket_owner(engine: Engine, args: dict) -> int | None:
         return conn.execute(_TICKET_OWNER, {"ticket_id": ticket_id}).scalar()
 
 
+def propose_invocation(
+    conn: Connection, user_id: int, run_id: int, tool: str, args: dict, key: str
+):
+    """Insert the invocation as PROPOSED, or find the one this run already has. Returns its row.
+
+    Raises UnknownRun (the run is not this user's) and ActionConflict (the run already carries
+    a different action). The caller owns the transaction.
+    """
+    wanted_hash = args_hash(args)
+    if conn.execute(_RUN_OWNER, {"run_id": run_id, "user_id": user_id}).first() is None:
+        raise UnknownRun
+    conn.execute(
+        _PROPOSE,
+        {
+            "run_id": run_id,
+            "tool": tool,
+            "args": json.dumps(args),
+            "args_hash": wanted_hash,
+            "key": key,
+        },
+    )
+    row = conn.execute(_CURRENT, {"run_id": run_id}).one()
+    if row.tool != tool or row.args_hash != wanted_hash:
+        raise ActionConflict
+    return row
+
+
 def _claim(engine: Engine, user_id: int, run_id: int, tool: str, args: dict, key: str):
     """Transaction A. Returns (invocation row, True) for the one caller that may run the tool."""
-    wanted_hash = args_hash(args)
     with engine.begin() as conn:
-        if conn.execute(_RUN_OWNER, {"run_id": run_id, "user_id": user_id}).first() is None:
-            raise UnknownRun
-        conn.execute(
-            _PROPOSE,
-            {
-                "run_id": run_id,
-                "tool": tool,
-                "args": json.dumps(args),
-                "args_hash": wanted_hash,
-                "key": key,
-            },
-        )
-        row = conn.execute(_CURRENT, {"run_id": run_id}).one()
-        if row.tool != tool or row.args_hash != wanted_hash:
-            raise ActionConflict
+        row = propose_invocation(conn, user_id, run_id, tool, args, key)
         won = conn.execute(_CLAIM, {"id": row.id}).first() is not None
         if not won:
             # Report where it stands now: a concurrent caller may have moved it on.
             row = conn.execute(_CURRENT, {"run_id": run_id}).one()
     return row, won
+
+
+def perform(
+    engine: Engine,
+    *,
+    invocation_id: int,
+    tool: str,
+    fn: Tool,
+    args: dict,
+    ctx: ToolContext,
+    on_success: Callable[[Connection, dict], None] | None = None,
+    on_failure: Callable[[Connection, str], None] | None = None,
+) -> Execution:
+    """Transactions B and C, for an invocation this caller has ALREADY moved to EXECUTING.
+
+    on_success runs inside B, on_failure inside C: the approval path uses them to finish the run
+    in the same commit as the result, so a run never says "done" without the action's record.
+    """
+    try:
+        with engine.begin() as conn:  # transaction B
+            result = fn(conn, ctx, args)
+            done = conn.execute(_SUCCEED, {"id": invocation_id, "result": json.dumps(result)})
+            if done.first() is None:
+                raise LostClaim
+            if on_success is not None:
+                on_success(conn, result)
+    except Exception as exc:  # SystemExit and KeyboardInterrupt are not caught: they end the run
+        error = type(exc).__name__
+        with engine.begin() as conn:  # transaction C
+            if conn.execute(_FAIL, {"id": invocation_id, "error": error}).first() is None:
+                raise LostClaim from None
+            record_audit(
+                conn,
+                actor_id=ctx.actor_id,
+                event_type="tool_failed",
+                object_type="tool_invocation",
+                object_id=invocation_id,
+                detail={"tool": tool, "run_id": ctx.run_id, "error": error},
+                request_id=ctx.request_id,
+            )
+            if on_failure is not None:
+                on_failure(conn, error)
+        return Execution("FAILED", None, error, ran=True)
+    return Execution("SUCCEEDED", result, None, ran=True)
 
 
 def execute_allowed(
@@ -254,24 +350,4 @@ def execute_allowed(
         return Execution(row.status, row.result, row.error, ran=False)
 
     ctx = ToolContext(user.id, run_id, key, request_id)
-    try:
-        with engine.begin() as conn:  # transaction B
-            result = TOOLS[tool](conn, ctx, args)
-            if conn.execute(_SUCCEED, {"id": row.id, "result": json.dumps(result)}).first() is None:
-                raise LostClaim
-    except Exception as exc:  # SystemExit and KeyboardInterrupt are not caught: they end the run
-        error = type(exc).__name__
-        with engine.begin() as conn:  # transaction C
-            if conn.execute(_FAIL, {"id": row.id, "error": error}).first() is None:
-                raise LostClaim from None
-            record_audit(
-                conn,
-                actor_id=user.id,
-                event_type="tool_failed",
-                object_type="tool_invocation",
-                object_id=row.id,
-                detail={"tool": tool, "run_id": run_id, "error": error},
-                request_id=request_id,
-            )
-        return Execution("FAILED", None, error, ran=True)
-    return Execution("SUCCEEDED", result, None, ran=True)
+    return perform(engine, invocation_id=row.id, tool=tool, fn=TOOLS[tool], args=args, ctx=ctx)

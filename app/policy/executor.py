@@ -8,7 +8,7 @@ Three short transactions, and why there are three:
   A. Insert the invocation (PROPOSED) and move it to EXECUTING with a compare-and-set. This
      commits BEFORE the tool runs. Two callers racing here cannot both win: the loser's UPDATE
      matches no row. If the process dies later, the row says EXECUTING, which is how a crash
-     is noticed (the recovery step is built later).
+     is noticed: app/policy/recovery.py marks such a row UNCERTAIN.
   B. Run the tool, write its audit row, and set SUCCEEDED with the result. One commit: the
      change, its audit row and the status all exist or none of them does.
   C. Only if the tool raised: B was rolled back, so nothing half-done is left. Set FAILED and

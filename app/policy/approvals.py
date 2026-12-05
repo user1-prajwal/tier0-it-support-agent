@@ -24,6 +24,7 @@ finished in the same commit as the result.
 """
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -34,6 +35,7 @@ from app.db.audit import record_audit
 from app.policy.engine import Actor, Decision, decide
 from app.policy.executor import (
     APPROVED_TOOLS,
+    ExecutorError,
     LostClaim,
     ToolContext,
     perform,
@@ -43,6 +45,8 @@ from app.policy.keys import args_hash, invocation_key
 from app.policy.plans import stored_args
 
 APPROVE, REJECT = "approve", "reject"
+
+log = logging.getLogger(__name__)
 
 
 class ApprovalError(Exception):
@@ -150,6 +154,14 @@ _EXPIRE = text(
     UPDATE approvals SET status = 'EXPIRED', decided_at = now()
     WHERE id = :id AND status = 'PENDING' AND expires_at <= now()
     RETURNING id
+    """
+)
+_OVERDUE = text(
+    """
+    SELECT id, run_id, invocation_id, tool FROM approvals
+    WHERE status = 'PENDING' AND expires_at <= now()
+    ORDER BY expires_at, id
+    LIMIT :batch
     """
 )
 _INVOCATION_APPROVE = text(
@@ -285,10 +297,12 @@ def _close(
     )
 
 
-def _expire(engine: Engine, row, request_id: str | None) -> None:
+def _expire(engine: Engine, row, request_id: str | None) -> bool:
+    """Close an overdue approval as EXPIRED. True if this call did it, False if someone else
+    (the sweep, another late decision) already had."""
     with engine.begin() as conn:
         if conn.execute(_EXPIRE, {"id": row.id}).first() is None:
-            return  # someone else (the sweep, another late decision) closed it first
+            return False
         _close(
             conn,
             row,
@@ -297,6 +311,7 @@ def _expire(engine: Engine, row, request_id: str | None) -> None:
             actor_id=None,
             request_id=request_id,
         )
+    return True
 
 
 def _reject(engine: Engine, approver: Actor, row, note: str | None, request_id: str | None):
@@ -413,3 +428,24 @@ def decide_approval(
         if decided is not None:
             return decided
     raise AlreadyDecided("already_decided")
+
+
+def expire_pending_approvals(
+    engine: Engine, *, request_id: str | None = None, batch: int = 500
+) -> int:
+    """Close every overdue PENDING approval as EXPIRED. Returns how many this call closed.
+
+    Runs at application start, before any approval is listed or decided, and every 60 seconds
+    from the sweeper thread. Safe to run twice and safe to race a late decision: each approval is
+    one compare-and-set, so it is closed exactly once. Nothing is ever executed here.
+    """
+    with engine.connect() as conn:
+        overdue = conn.execute(_OVERDUE, {"batch": batch}).all()
+    expired = 0
+    for row in overdue:
+        try:
+            expired += _expire(engine, row, request_id)
+        except ExecutorError:
+            # One inconsistent row must not stop the rest. The id is safe to log.
+            log.warning("could not expire approval %s", row.id)
+    return expired

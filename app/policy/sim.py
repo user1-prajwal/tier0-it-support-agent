@@ -7,7 +7,9 @@ may read in Tier0. tests/unit/test_policy_boundary.py enforces this for the whol
 Demo data only. Nothing here is a real directory, Okta or ServiceNow.
 """
 
-from sqlalchemy import Engine, text
+from typing import Any
+
+from sqlalchemy import Connection, Engine, text
 
 # The usernames are the part before the @ of the demo users' emails (a test keeps the two lists
 # equal). alice starts locked, so the demo can show an unlock request being approved.
@@ -38,6 +40,30 @@ INSERT_SERVICE = text(
     ON CONFLICT (name) DO NOTHING
     """
 )
+
+
+SELECT_SERVICE = text("SELECT status, note FROM sim_services WHERE name = :name")
+SELECT_ACCOUNT = text("SELECT locked FROM sim_accounts WHERE username = :username")
+SELECT_MEMBERSHIPS = text(
+    "SELECT sim_group FROM sim_group_memberships WHERE username = :username ORDER BY sim_group"
+)
+
+
+def service_status(conn: Connection, name: str) -> dict[str, Any]:
+    """Read one simulated service. An unknown name is an answer (found False), not an error."""
+    row = conn.execute(SELECT_SERVICE, {"name": name}).first()
+    if row is None:
+        return {"service": name, "found": False}
+    return {"service": name, "found": True, "status": row.status, "note": row.note}
+
+
+def account_status(conn: Connection, username: str) -> dict[str, Any]:
+    """Read one simulated account and its simulated groups. Reads only: changes nothing."""
+    row = conn.execute(SELECT_ACCOUNT, {"username": username}).first()
+    if row is None:
+        return {"username": username, "found": False}
+    groups = conn.execute(SELECT_MEMBERSHIPS, {"username": username}).scalars().all()
+    return {"username": username, "found": True, "locked": row.locked, "groups": list(groups)}
 
 
 def seed_sim(engine: Engine) -> tuple[int, int]:

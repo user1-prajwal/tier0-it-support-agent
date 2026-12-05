@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from app.db.audit import record_audit
 from app.db.runs import IdempotencyConflict
@@ -38,6 +38,58 @@ _SELECT = text(
 )
 
 
+def create_ticket_in(
+    conn: Connection,
+    *,
+    created_by: int,
+    summary: str,
+    description: str,
+    category: str,
+    source_run_id: int | None,
+    idempotency_key: str,
+    request_id: str | None = None,
+) -> tuple[Ticket, bool]:
+    """Create a ticket and its audit row on a connection the CALLER owns, so the caller can add
+    more work to the same transaction (the tool executor also sets the invocation SUCCEEDED).
+
+    Return (ticket, created). created is False when this key was already used.
+    Raises IdempotencyConflict when the key exists for this user with different content.
+    """
+    params = {
+        "created_by": created_by,
+        "summary": summary,
+        "description": description,
+        "category": category,
+        "source_run_id": source_run_id,
+        "key": idempotency_key,
+    }
+    inserted = conn.execute(_INSERT, params).first()
+    if inserted is not None:
+        # Same transaction as the INSERT: a ticket without an audit row cannot exist.
+        record_audit(
+            conn,
+            actor_id=created_by,
+            event_type="ticket_created",
+            object_type="ticket",
+            object_id=inserted.id,
+            detail={"category": category, "source_run_id": source_run_id},
+            request_id=request_id,
+        )
+    # If another transaction is inserting the same key right now, the INSERT above waited
+    # for it to commit, so this SELECT already sees the committed row.
+    row = conn.execute(_SELECT, params).one()
+
+    same_content = (row.summary, row.description, row.category, row.source_run_id) == (
+        summary,
+        description,
+        category,
+        source_run_id,
+    )
+    if not same_content:
+        raise IdempotencyConflict(idempotency_key)
+    return Ticket(*row), inserted is not None
+
+
 def create_ticket(
     engine: Engine,
     *,
@@ -49,41 +101,15 @@ def create_ticket(
     idempotency_key: str,
     request_id: str | None = None,
 ) -> tuple[Ticket, bool]:
-    """Return (ticket, created). created is False when this key was already used.
-
-    Raises IdempotencyConflict when the key exists for this user with different content.
-    """
-    params = {
-        "created_by": created_by,
-        "summary": summary,
-        "description": description,
-        "category": category,
-        "source_run_id": source_run_id,
-        "key": idempotency_key,
-    }
+    """Create a ticket in a transaction of its own (what POST /tickets does)."""
     with engine.begin() as conn:
-        inserted = conn.execute(_INSERT, params).first()
-        if inserted is not None:
-            # Same transaction as the INSERT: a ticket without an audit row cannot exist.
-            record_audit(
-                conn,
-                actor_id=created_by,
-                event_type="ticket_created",
-                object_type="ticket",
-                object_id=inserted.id,
-                detail={"category": category, "source_run_id": source_run_id},
-                request_id=request_id,
-            )
-        # If another transaction is inserting the same key right now, the INSERT above waited
-        # for it to commit, so this SELECT already sees the committed row.
-        row = conn.execute(_SELECT, params).one()
-
-    same_content = (row.summary, row.description, row.category, row.source_run_id) == (
-        summary,
-        description,
-        category,
-        source_run_id,
-    )
-    if not same_content:
-        raise IdempotencyConflict(idempotency_key)
-    return Ticket(*row), inserted is not None
+        return create_ticket_in(
+            conn,
+            created_by=created_by,
+            summary=summary,
+            description=description,
+            category=category,
+            source_run_id=source_run_id,
+            idempotency_key=idempotency_key,
+            request_id=request_id,
+        )

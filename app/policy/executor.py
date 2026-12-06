@@ -242,6 +242,15 @@ def _ticket_owner(engine: Engine, args: dict) -> int | None:
         return conn.execute(_TICKET_OWNER, {"ticket_id": ticket_id}).scalar()
 
 
+def decision_for(engine: Engine, user: Actor, tool: str, args: dict[str, Any]) -> Decision:
+    """What decide() says for this user and plan, with the ticket's owner read from the database.
+
+    The one place that knows how to look the owner up, so the caller that asks "may I?" and the
+    executor that asks again before running cannot disagree about whose ticket it is.
+    """
+    return decide(user, tool, args, ticket_owner_id=_ticket_owner(engine, args))
+
+
 def propose_invocation(
     conn: Connection, user_id: int, run_id: int, tool: str, args: dict, key: str
 ):
@@ -332,15 +341,21 @@ def execute_allowed(
     args: dict[str, Any],
     *,
     request_id: str | None = None,
+    on_success: Callable[[Connection, dict], None] | None = None,
+    on_failure: Callable[[Connection, str], None] | None = None,
 ) -> Execution:
     """Run a T0 or T1 tool once for this user. See the module note for the three transactions.
+
+    on_success and on_failure are handed to perform(): they run inside transaction B or C, so the
+    caller can finish the run in the same commit as the tool's result. They run only for the
+    caller that actually ran the tool.
 
     Raises NotExecutable (decide() said no, or the tool is not runnable here), UnknownRun and
     ActionConflict. All three are raised before anything is changed.
     """
     # The policy decision is taken again here, from the signed-in user, so this function does
     # not depend on its caller having asked.
-    decision = decide(user, tool, args, ticket_owner_id=_ticket_owner(engine, args))
+    decision = decision_for(engine, user, tool, args)
     if decision.kind != "ALLOW" or tool not in TOOLS:
         raise NotExecutable(decision)
 
@@ -350,4 +365,13 @@ def execute_allowed(
         return Execution(row.status, row.result, row.error, ran=False)
 
     ctx = ToolContext(user.id, run_id, key, request_id)
-    return perform(engine, invocation_id=row.id, tool=tool, fn=TOOLS[tool], args=args, ctx=ctx)
+    return perform(
+        engine,
+        invocation_id=row.id,
+        tool=tool,
+        fn=TOOLS[tool],
+        args=args,
+        ctx=ctx,
+        on_success=on_success,
+        on_failure=on_failure,
+    )

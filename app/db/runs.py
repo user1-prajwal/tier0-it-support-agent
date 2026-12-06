@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 
 class IdempotencyConflict(Exception):
@@ -101,6 +101,32 @@ def create_or_get_run(
     return run, created
 
 
+def finish_run_in(
+    conn: Connection,
+    run_id: int,
+    *,
+    status: str,
+    outcome: str,
+    result: dict[str, Any],
+    provider: str | None = None,
+    model: str | None = None,
+    total_tokens: int | None = None,
+) -> bool:
+    """Finish a RUNNING run on a connection the CALLER owns, so the caller can commit it in the
+    same transaction as other work (an action's result and the run that reports it).
+    Returns False if the run was no longer RUNNING."""
+    params = {
+        "id": run_id,
+        "status": status,
+        "outcome": outcome,
+        "result": json.dumps(result),
+        "provider": provider,
+        "model": model,
+        "total_tokens": total_tokens,
+    }
+    return conn.execute(_FINISH, params).first() is not None
+
+
 def finish_run(
     engine: Engine,
     run_id: int,
@@ -113,18 +139,19 @@ def finish_run(
     total_tokens: int | None = None,
 ) -> bool:
     """Move a RUNNING run to its final state. Returns False if it was no longer RUNNING."""
-    params = {
-        "id": run_id,
-        "status": status,
-        "outcome": outcome,
-        "result": json.dumps(result),
-        "provider": provider,
-        "model": model,
-        "total_tokens": total_tokens,
-    }
     with engine.begin() as conn:
-        return conn.execute(_FINISH, params).first() is not None
-    
+        return finish_run_in(
+            conn,
+            run_id,
+            status=status,
+            outcome=outcome,
+            result=result,
+            provider=provider,
+            model=model,
+            total_tokens=total_tokens,
+        )
+
+
 def get_run(engine: Engine, run_id: int, *, user_id: int) -> Run | None:
     """Read a run, but only if it belongs to this user. Someone else's run looks like no run."""
     with engine.connect() as conn:

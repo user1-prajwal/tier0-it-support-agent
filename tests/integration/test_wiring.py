@@ -6,6 +6,7 @@ test HashEmbedder and the reranker gives every candidate the same score.
 
 import json
 import uuid
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -199,3 +200,8 @@ def test_chat_answers_503_when_no_provider_is_configured(auth_client):
 
     assert response.status_code == 503
     assert response.json()["detail"] == "The answer service is not configured."
+
+def test_the_approval_lifetime_comes_from_settings(engine):
+    pipe = pipeline_for(engine, FakeGroq(), approval_ttl_hours=2)
+
+    assert pipe.approval_ttl == timedelta(hours=2)

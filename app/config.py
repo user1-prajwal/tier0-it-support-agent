@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     chat_max_requests_per_minute: int = 20
     max_question_chars: int = 1000
     
+
+    # Approvals and housekeeping (BRIEF section 8). The lifetime of a request for approval, and
+    # the background sweep that expires overdue ones and settles tool calls that never finished.
+    approval_ttl_hours: float = Field(default=24, gt=0)
+    sweep_interval_seconds: float = Field(default=60, gt=0)
+    # A tool call stuck in EXECUTING for longer than this is marked UNCERTAIN (never re-run). The
+    # floor keeps it from touching a call that is simply still running.
+    recovery_min_age_seconds: float = Field(default=300, ge=30)
+    background_sweeper: bool = True  # switch off to run the sweep from outside the app instead
 
     # Answer cache (BRIEF section 10). "eval_only" caches only evaluation runs.
     llm_cache: Literal["off", "answers", "eval_only"] = "answers"

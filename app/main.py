@@ -10,13 +10,26 @@ from app.api.health import router as health_router
 from app.api.tickets import router as tickets_router
 from app.auth.deps import get_settings
 from app.auth.tokens import require_secret
+from app.db.session import get_engine
+from app.housekeeping import build_sweeper
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
     # Refuse to start with a missing or weak signing secret, not fail later at the first login.
-    require_secret(get_settings().jwt_secret)
-    yield
+    require_secret(settings.jwt_secret)
+
+    sweeper = None
+    if settings.background_sweeper:
+        sweeper = build_sweeper(settings, get_engine())
+        sweeper.run_once()  # before serving: nothing overdue or stuck is left from the last run
+        sweeper.start()
+    try:
+        yield
+    finally:
+        if sweeper is not None:
+            sweeper.stop()
 
 
 def create_app() -> FastAPI:

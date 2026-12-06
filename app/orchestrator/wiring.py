@@ -5,6 +5,7 @@ and the test embedder. The two model loaders are the only slow part (they read t
 from the cache folder); each runs once per process.
 """
 
+from datetime import timedelta
 from functools import lru_cache
 
 from sqlalchemy import Engine
@@ -70,4 +71,5 @@ def build_pipeline(
         trust_classes=stack.trust_classes,
         llm_for_answers=llm_for_answers,
         run_deadline_s=stack.run_deadline_s,
+        approval_ttl=timedelta(hours=settings.approval_ttl_hours),
     )

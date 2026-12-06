@@ -40,3 +40,28 @@ def test_unknown_llm_provider_is_rejected(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_approval_and_housekeeping_settings_have_safe_defaults(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    settings = Settings(_env_file=None)
+    assert settings.approval_ttl_hours == 24
+    assert settings.sweep_interval_seconds == 60
+    assert settings.recovery_min_age_seconds == 300
+    assert settings.background_sweeper is True
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("approval_ttl_hours", 0),  # a request that expires at once could never be approved
+        ("approval_ttl_hours", -1),
+        ("sweep_interval_seconds", 0),  # a busy loop
+        ("recovery_min_age_seconds", 0),  # would mark a tool that is running right now uncertain
+        ("recovery_min_age_seconds", 29),  # a tool call can legitimately take this long
+    ],
+)
+def test_a_dangerous_housekeeping_value_is_refused(monkeypatch, field, bad):
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{field: bad})

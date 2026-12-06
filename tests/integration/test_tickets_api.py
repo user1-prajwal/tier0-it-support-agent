@@ -31,7 +31,11 @@ class FixedReranker:
 
 @pytest.fixture
 def api(auth_client, engine):
-    """The real app with an EMPTY corpus, so every question abstains and no model is called."""
+    """The real app with an EMPTY corpus, so every question abstains and no model is called.
+
+    The questions used here are how-to questions, which the intent rules route to the knowledge
+    flow without a model call. A question the rules cannot place would cost a router call.
+    """
     llm = FakeLLM([])
     pipe = Pipeline(
         engine=engine,
@@ -69,7 +73,7 @@ def test_an_abstention_only_offers_a_ticket_and_creates_none(api, engine):
 
     answer = client.post(
         "/chat",
-        json={"question": "Why is the office printer on fire?"},
+        json={"question": "How do I stop the office printer catching fire?"},
         headers={**alice, "Idempotency-Key": "chat-key-0001"},
     )
 
@@ -123,7 +127,7 @@ def test_keys_are_per_user_a_changed_body_is_refused_and_only_your_own_run_can_b
 
     run = client.post(
         "/chat",
-        json={"question": "Why is the office printer on fire?"},
+        json={"question": "How do I stop the office printer catching fire?"},
         headers={**alice, "Idempotency-Key": "chat-key-0001"},
     ).json()["run_id"]
     assert post_ticket(client, alice, "ticket-key-0002", source_run_id=run).status_code == 201

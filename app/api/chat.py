@@ -1,4 +1,4 @@
-"""POST /chat: ask a knowledge question.
+"""POST /chat: ask a question, or ask for an action.
 
 This layer does HTTP things only: authenticate, validate, rate-limit, make the run
 idempotent, call the orchestrator, shape the reply. It contains no retrieval or prompt logic.
@@ -23,8 +23,10 @@ from app.db.runs import IdempotencyConflict, create_or_get_run, get_run, hash_re
 from app.db.session import get_engine
 from app.db.users import User
 from app.llm.factory import LLMConfigError, build_llm
-from app.orchestrator.runner import INTERNAL_ERROR_MESSAGE, Pipeline, answer_question
+from app.orchestrator.handle import handle_question
+from app.orchestrator.runner import INTERNAL_ERROR_MESSAGE, Pipeline
 from app.orchestrator.wiring import build_pipeline, load_embedder, load_reranker
+from app.policy.replies import pending_reply
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -47,7 +49,8 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     run_id: int
-    status: str  # RUNNING, SUCCEEDED, ABSTAINED or FAILED
+    # RUNNING, AWAITING_APPROVAL (an action is waiting for a person), SUCCEEDED, ABSTAINED, FAILED
+    status: str
     reply: dict[str, Any] | None  # null while the run is still RUNNING
 
 
@@ -141,7 +144,7 @@ def chat(
 
     if created:
         try:
-            answer_question(pipe, user, run)
+            handle_question(pipe, user, run)
         except Exception as exc:
             # The orchestrator already marked the run FAILED. Log the type and run id only:
             # the message could contain the user's question.
@@ -154,4 +157,9 @@ def chat(
     stored = get_run(engine, run.id, user_id=user.id)
     if stored is None:  # cannot happen: we just created or found it for this user
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE)
-    return ChatResponse(run_id=stored.id, status=stored.status, reply=stored.result)
+    reply = stored.result
+    if stored.status == "AWAITING_APPROVAL" and reply is None:
+        # The run has no result until a person decides. The wording depends on nothing stored,
+        # so the first request and every replay show the same text.
+        reply = pending_reply()
+    return ChatResponse(run_id=stored.id, status=stored.status, reply=reply)

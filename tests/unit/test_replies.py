@@ -21,6 +21,9 @@ def test_every_reply_has_the_same_keys_as_the_knowledge_reply_plus_action():
         replies.unavailable_reply(),
         replies.denied_reply(NOT_ALLOWED),
         replies.failed_reply("create_ticket"),
+        replies.rejected_reply(),
+        replies.expired_reply(),
+        replies.uncertain_reply(),
         replies.done_reply("create_ticket", {"ticket_id": 3, "created": True}),
     ]
     for reply in built:

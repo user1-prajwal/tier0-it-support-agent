@@ -22,7 +22,7 @@ from sqlalchemy import text
 from app.db.runs import create_or_get_run
 from app.db.seed import seed_demo_users
 from app.db.users import get_user_by_email
-from app.policy import executor
+from app.policy import executor, replies
 from app.policy.approvals import (
     APPROVE,
     AlreadyDecided,
@@ -185,6 +185,7 @@ def test_a_stuck_invocation_becomes_uncertain_and_is_never_run_again(engine, w, 
     invocation = rows(engine, "SELECT id, status, finished_at FROM tool_invocations")[0]
     assert invocation.status == "UNCERTAIN" and invocation.finished_at is not None
     assert tuple(run_row(engine, run)) == ("FAILED", "execution_uncertain")
+    assert rows(engine, "SELECT result FROM runs")[0][0] == replies.uncertain_reply()
     assert audit(engine) == [("invocation_uncertain", None)]
 
     again = execute_allowed(engine, w.alice, run, "create_ticket", TICKET)  # a retry

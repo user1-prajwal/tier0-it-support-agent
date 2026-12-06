@@ -23,6 +23,7 @@ from datetime import timedelta
 from sqlalchemy import Engine, text
 
 from app.db.audit import record_audit
+from app.policy import replies
 
 _STUCK = text(
     """
@@ -63,7 +64,8 @@ def recover_stuck_invocations(
         with engine.begin() as conn:
             if conn.execute(_MARK, {"id": row.id}).first() is None:
                 continue  # it finished, or another sweep got there first
-            conn.execute(_FAIL_RUN, {"id": row.run_id, "result": json.dumps({"tool": row.tool})})
+            result = json.dumps(replies.uncertain_reply())
+            conn.execute(_FAIL_RUN, {"id": row.run_id, "result": result})
             record_audit(
                 conn,
                 actor_id=None,  # the system acted

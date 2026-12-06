@@ -32,6 +32,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine, text
 
 from app.db.audit import record_audit
+from app.policy import replies
 from app.policy.engine import Actor, Decision, decide
 from app.policy.executor import (
     APPROVED_TOOLS,
@@ -279,13 +280,15 @@ def _close(
     *,
     invocation_status: str,
     outcome: str,
+    reply: dict[str, Any],
     actor_id: int | None,
     request_id: str | None,
 ) -> None:
     """The rest of a rejection or an expiry, in the caller's transaction: the invocation is
-    closed, the run FAILED with its outcome, and an audit row written. Nothing is executed."""
+    closed, the run FAILED with its outcome and the reply its requester will read, and an audit
+    row written. Nothing is executed."""
     _must_match(conn, _INVOCATION_CLOSE, {"id": row.invocation_id, "status": invocation_status})
-    _finish_run(conn, row.run_id, "FAILED", outcome, {"tool": row.tool})
+    _finish_run(conn, row.run_id, "FAILED", outcome, reply)
     record_audit(
         conn,
         actor_id=actor_id,  # None: the system acted (an expiry)
@@ -308,6 +311,7 @@ def _expire(engine: Engine, row, request_id: str | None) -> bool:
             row,
             invocation_status="EXPIRED",
             outcome="approval_expired",
+            reply=replies.expired_reply(),
             actor_id=None,
             request_id=request_id,
         )
@@ -324,6 +328,7 @@ def _reject(engine: Engine, approver: Actor, row, note: str | None, request_id: 
             row,
             invocation_status="REJECTED",
             outcome="approval_rejected",
+            reply=replies.rejected_reply(),
             actor_id=approver.id,
             request_id=request_id,
         )
@@ -350,12 +355,11 @@ def _approve(engine: Engine, approver: Actor, row, note: str | None, request_id:
     tool = row.tool
 
     def run_succeeded(conn: Connection, result: dict) -> None:
-        _finish_run(
-            conn, row.run_id, "SUCCEEDED", "action_executed", {"tool": tool, "result": result}
-        )
+        reply = replies.done_reply(tool, result)
+        _finish_run(conn, row.run_id, "SUCCEEDED", "action_executed", reply)
 
     def run_failed(conn: Connection, error: str) -> None:
-        _finish_run(conn, row.run_id, "FAILED", "tool_failed", {"tool": tool, "error": error})
+        _finish_run(conn, row.run_id, "FAILED", "tool_failed", replies.failed_reply(tool))
 
     # The arguments come from the invocation row, and check 4 showed they match the approval.
     ctx = ToolContext(approver.id, row.run_id, row.idempotency_key, request_id, approval_id=row.id)

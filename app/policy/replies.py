@@ -33,6 +33,12 @@ UNAVAILABLE_MESSAGE = (
     "I can't work out this request right now. Nothing was changed. Please try again shortly."
 )
 FAILED_MESSAGE = "That action failed. Nothing was changed."
+REJECTED_MESSAGE = "A person rejected this request. Nothing was changed."
+EXPIRED_MESSAGE = "Nobody decided this request in time, so it expired. Nothing was changed."
+UNCERTAIN_MESSAGE = (
+    "I could not confirm whether this action finished. It will not be repeated. "
+    "Please ask the helpdesk to check."
+)
 DENIED_FALLBACK = "You are not allowed to do that."
 
 # decide() answers with a short code. The user gets one fixed sentence per code. A test fails if
@@ -67,6 +73,18 @@ def rephrase_reply() -> dict[str, Any]:
 
 def unavailable_reply() -> dict[str, Any]:
     return _reply("unavailable", UNAVAILABLE_MESSAGE)
+
+
+def rejected_reply() -> dict[str, Any]:
+    return _reply("rejected", REJECTED_MESSAGE)
+
+
+def expired_reply() -> dict[str, Any]:
+    return _reply("expired", EXPIRED_MESSAGE)
+
+
+def uncertain_reply() -> dict[str, Any]:
+    return _reply("uncertain", UNCERTAIN_MESSAGE)
 
 
 def denied_reply(reason: str | None) -> dict[str, Any]:

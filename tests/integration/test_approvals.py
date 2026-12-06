@@ -24,7 +24,7 @@ from sqlalchemy import text
 from app.db.runs import create_or_get_run
 from app.db.seed import seed_demo_users
 from app.db.users import get_user_by_email
-from app.policy import executor
+from app.policy import executor, replies
 from app.policy.approvals import (
     APPROVE,
     REJECT,
@@ -199,7 +199,8 @@ def test_a_helpdesk_approval_unlocks_the_account_and_finishes_the_run(engine, w)
     assert not alice_is_locked(engine)
     finished = run_row(engine, run)
     assert (finished.status, finished.outcome) == ("SUCCEEDED", "action_executed")
-    assert finished.finished_at is not None and finished.result["tool"] == "unlock_account"
+    assert finished.finished_at is not None
+    assert finished.result == replies.done_reply("unlock_account", out.result)
     assert audit(engine) == [
         ("approval_requested", w.alice.id),
         ("approval_approved", w.bob.id),
@@ -314,6 +315,7 @@ def test_a_rejection_runs_nothing_and_fails_the_run_with_a_clear_outcome(engine,
     assert rows(engine, "SELECT status FROM tool_invocations")[0][0] == "REJECTED"
     finished = run_row(engine, run)
     assert (finished.status, finished.outcome) == ("FAILED", "approval_rejected")
+    assert finished.result == replies.rejected_reply()
     assert alice_is_locked(engine)
     assert audit(engine)[-1] == ("approval_rejected", w.bob.id)
     detail = rows(engine, "SELECT detail::text FROM audit_events ORDER BY id DESC LIMIT 1")[0][0]
@@ -353,6 +355,7 @@ def test_a_late_decision_expires_the_request_and_runs_nothing(engine, w):
     assert rows(engine, "SELECT status FROM tool_invocations")[0][0] == "EXPIRED"
     finished = run_row(engine, run)
     assert (finished.status, finished.outcome) == ("FAILED", "approval_expired")
+    assert finished.result == replies.expired_reply()
     assert alice_is_locked(engine)
     assert audit(engine)[-1] == ("approval_expired", None)  # the system acted, not a person
 
@@ -462,6 +465,7 @@ def test_an_approved_tool_that_fails_is_recorded_and_fails_the_run(engine, w):
     )
     finished = run_row(engine, run)
     assert (finished.status, finished.outcome) == ("FAILED", "tool_failed")
+    assert finished.result == replies.failed_reply("unlock_account")
     assert audit(engine)[-1] == ("tool_failed", w.frank.id)
     assert alice_is_locked(engine)
 

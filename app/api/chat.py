@@ -23,6 +23,7 @@ from app.db.runs import IdempotencyConflict, create_or_get_run, get_run, hash_re
 from app.db.session import get_engine
 from app.db.users import User
 from app.llm.factory import LLMConfigError, build_llm
+from app.observability.context import bind
 from app.orchestrator.handle import handle_question
 from app.orchestrator.runner import INTERNAL_ERROR_MESSAGE, Pipeline
 from app.orchestrator.wiring import build_pipeline, load_embedder, load_reranker
@@ -142,6 +143,7 @@ def chat(
             "This Idempotency-Key was already used with a different request.",
         ) from None
 
+    bind(run_id=run.id)
     if created:
         try:
             handle_question(pipe, user, run)

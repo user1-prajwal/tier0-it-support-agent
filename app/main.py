@@ -12,11 +12,14 @@ from app.auth.deps import get_settings
 from app.auth.tokens import require_secret
 from app.db.session import get_engine
 from app.housekeeping import build_sweeper
+from app.observability.logging import configure_logging
+from app.observability.middleware import RequestContextMiddleware
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    configure_logging(settings.log_level)
     # Refuse to start with a missing or weak signing secret, not fail later at the first login.
     require_secret(settings.jwt_secret)
 
@@ -34,6 +37,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Tier0 - Permission-Aware IT Support Agent (demo)", lifespan=lifespan)
+    app.add_middleware(RequestContextMiddleware)
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(chat_router)

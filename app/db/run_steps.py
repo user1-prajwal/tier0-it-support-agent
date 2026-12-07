@@ -3,6 +3,8 @@
 Summaries are short on purpose: ids, counts and scores, never document text or the question.
 """
 
+import logging
+
 from sqlalchemy import Engine, text
 
 _INSERT = text(
@@ -14,6 +16,7 @@ _INSERT = text(
     """
 )
 _MAX_TEXT = 500
+log = logging.getLogger(__name__)
 
 
 def _clip(value: str | None) -> str | None:
@@ -54,3 +57,17 @@ def record_step(
     }
     with engine.begin() as conn:
         conn.execute(_INSERT, params)
+    # After the commit, so a logged step is a stored step. Sizes and timing only: the summaries
+    # and the error text stay in the database.
+    log.info(
+        "step",
+        extra={
+            "run_id": run_id,
+            "step": step_type,
+            "latency_ms": None if latency_ms is None else round(latency_ms, 1),
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "provider": provider,
+            "model": model,
+        },
+    )

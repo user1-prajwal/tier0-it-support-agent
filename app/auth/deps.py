@@ -11,6 +11,7 @@ from app.auth.tokens import InvalidToken, decode_access_token, require_secret
 from app.config import Settings
 from app.db.session import get_engine
 from app.db.users import User, get_user_by_id
+from app.observability.context import bind
 
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)  # we answer a missing token ourselves, with the same 401
@@ -53,4 +54,5 @@ def current_user(
     if user is None or not user.is_active:
         logger.info("token rejected: user %s is missing or inactive", user_id)
         raise unauthorized  # unknown and deactivated look the same as a bad token
+    bind(user_id=user.id)  # every later log line of this request carries it
     return user

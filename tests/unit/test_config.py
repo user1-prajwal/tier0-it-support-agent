@@ -65,3 +65,13 @@ def test_a_dangerous_housekeeping_value_is_refused(monkeypatch, field, bad):
     monkeypatch.setenv("DATABASE_URL", DB_URL)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **{field: bad})
+
+
+def test_log_level_defaults_to_info_and_refuses_a_made_up_level(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", DB_URL)
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+    assert Settings(_env_file=None).log_level == "INFO"
+
+    monkeypatch.setenv("LOG_LEVEL", "LOUD")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

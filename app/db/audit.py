@@ -10,6 +10,8 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
+from app.observability.context import current_request_id
+
 _INSERT = text(
     """
     INSERT INTO audit_events (actor_id, event_type, object_type, object_id, detail, request_id)
@@ -29,6 +31,8 @@ def record_audit(
     detail: dict[str, Any] | None = None,
     request_id: str | None = None,
 ) -> None:
+    if request_id is None:  # the request being handled, if any (a sweep has none)
+        request_id = current_request_id()
     conn.execute(
         _INSERT,
         {

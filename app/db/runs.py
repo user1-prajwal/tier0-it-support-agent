@@ -12,6 +12,8 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from app.observability.context import current_request_id
+
 
 class IdempotencyConflict(Exception):
     """The same user reused an Idempotency-Key with a different request body."""
@@ -83,6 +85,8 @@ def create_or_get_run(
     The key is looked up only inside this user's scope, so it can never match another
     user's run.
     """
+    if request_id is None:  # the request being handled
+        request_id = current_request_id()
     params = {
         "user_id": user_id,
         "key": idempotency_key,

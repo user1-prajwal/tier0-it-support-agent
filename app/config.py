@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # Only the seed script needs this. No default: a password must be chosen on purpose.
     demo_password: SecretStr | None = None
     
+    # JSON log lines (BRIEF section 13). Never logs a question, prompt, token or document.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
     # Signing key for access tokens. Checked at startup and before every use. See auth/tokens.py.
     jwt_secret: SecretStr | None = None
     access_token_minutes: int = 60

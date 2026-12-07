@@ -8,6 +8,7 @@ requests produce one run: the database decides, not our code.
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Connection, Engine, text
@@ -161,3 +162,62 @@ def get_run(engine: Engine, run_id: int, *, user_id: int) -> Run | None:
     with engine.connect() as conn:
         row = conn.execute(_GET, {"id": run_id, "user_id": user_id}).first()
     return Run(*row) if row else None
+
+
+@dataclass(frozen=True)
+class RunSummary:
+    id: int
+    question: str
+    status: str
+    outcome: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+@dataclass(frozen=True)
+class RunDetail:
+    id: int
+    question: str
+    status: str
+    outcome: str | None
+    result: dict[str, Any] | None
+    request_id: str | None
+    provider: str | None
+    model: str | None
+    total_tokens: int | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+# Newest first by id, not by time: ids only grow, and the clock of a laptop can step backwards.
+_LIST = text(
+    """
+    SELECT id, question, status, outcome, started_at, finished_at
+    FROM runs
+    WHERE user_id = :user_id
+    ORDER BY id DESC
+    LIMIT :limit
+    """
+)
+_DETAIL = text(
+    """
+    SELECT id, question, status, outcome, result, request_id, provider, model, total_tokens,
+           started_at, finished_at
+    FROM runs
+    WHERE id = :id AND user_id = :user_id
+    """
+)
+
+
+def list_runs(engine: Engine, *, user_id: int, limit: int) -> list[RunSummary]:
+    """This user's runs, newest first. Nobody else's run can appear: the WHERE is the whole rule."""
+    with engine.connect() as conn:
+        rows = conn.execute(_LIST, {"user_id": user_id, "limit": limit}).all()
+    return [RunSummary(*row) for row in rows]
+
+
+def get_run_detail(engine: Engine, run_id: int, *, user_id: int) -> RunDetail | None:
+    """One run with its timing and provider, only if it belongs to this user."""
+    with engine.connect() as conn:
+        row = conn.execute(_DETAIL, {"id": run_id, "user_id": user_id}).first()
+    return RunDetail(*row) if row else None

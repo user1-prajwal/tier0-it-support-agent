@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import Engine
 
-from app.api.http import UNPROCESSABLE
+from app.api.http import UNPROCESSABLE, stored_reply
 from app.auth.deps import current_user, get_settings
 from app.auth.ratelimit import RequestLimiter
 from app.config import Settings
@@ -27,7 +27,6 @@ from app.observability.context import bind
 from app.orchestrator.handle import handle_question
 from app.orchestrator.runner import INTERNAL_ERROR_MESSAGE, Pipeline
 from app.orchestrator.wiring import build_pipeline, load_embedder, load_reranker
-from app.policy.replies import pending_reply
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -159,9 +158,6 @@ def chat(
     stored = get_run(engine, run.id, user_id=user.id)
     if stored is None:  # cannot happen: we just created or found it for this user
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE)
-    reply = stored.result
-    if stored.status == "AWAITING_APPROVAL" and reply is None:
-        # The run has no result until a person decides. The wording depends on nothing stored,
-        # so the first request and every replay show the same text.
-        reply = pending_reply()
-    return ChatResponse(run_id=stored.id, status=stored.status, reply=reply)
+    return ChatResponse(
+        run_id=stored.id, status=stored.status, reply=stored_reply(stored.status, stored.result)
+    )

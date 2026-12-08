@@ -27,6 +27,7 @@ services:
       # These win over .env: inside the container the database is "db", not localhost.
       DATABASE_URL: postgresql+psycopg://tier0:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/tier0
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      HOME: /srv
     volumes:
       - fastembed:/srv/.cache/fastembed  # downloaded models survive a rebuild
     ports:

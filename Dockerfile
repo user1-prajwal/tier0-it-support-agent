@@ -13,10 +13,12 @@ RUN pip install -r requirements.lock
 
 COPY alembic.ini .
 COPY app ./app
-COPY migrations ./migrations
 COPY static ./static
+COPY migrations ./migrations
 
-RUN useradd --system --uid 10001 appuser
+RUN useradd --system --uid 10001 appuser \
+    && mkdir -p /srv/.cache/fastembed \
+    && chown -R appuser /srv/.cache
 USER appuser
 
 EXPOSE 8000

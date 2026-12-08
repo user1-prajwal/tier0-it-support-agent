@@ -32,6 +32,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
+# BRIEF section 11, "resource exhaustion": one question cannot be a whole document. The chat page
+# uses the same number for its text box.
+QUESTION_MAX = 2000
 
 
 class ChatRequest(BaseModel):
@@ -44,6 +47,8 @@ class ChatRequest(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("The question must not be empty.")
+        if len(value) > QUESTION_MAX:
+            raise ValueError(f"The question must be at most {QUESTION_MAX} characters.")
         return value
 
 

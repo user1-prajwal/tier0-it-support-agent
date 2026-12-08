@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 
 from app.api.approvals import router as approvals_router
 from app.api.auth import router as auth_router
@@ -16,6 +17,7 @@ from app.db.session import get_engine
 from app.housekeeping import build_sweeper
 from app.observability.logging import configure_logging
 from app.observability.middleware import RequestContextMiddleware
+from app.ui import STATIC_DIR, UiFiles
 
 
 @asynccontextmanager
@@ -47,6 +49,13 @@ def create_app() -> FastAPI:
     app.include_router(tickets_router)
     app.include_router(approvals_router)
     app.include_router(runs_router)
+
+    @app.get("/", include_in_schema=False)
+    def home() -> RedirectResponse:
+        return RedirectResponse("/ui/")
+
+    # Mounted last. The API routes above are matched first.
+    app.mount("/ui", UiFiles(directory=STATIC_DIR, html=True), name="ui")
     return app
 
 

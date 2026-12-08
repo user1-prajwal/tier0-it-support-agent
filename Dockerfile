@@ -14,6 +14,7 @@ RUN pip install -r requirements.lock
 COPY alembic.ini .
 COPY app ./app
 COPY migrations ./migrations
+COPY static ./static
 
 RUN useradd --system --uid 10001 appuser
 USER appuser

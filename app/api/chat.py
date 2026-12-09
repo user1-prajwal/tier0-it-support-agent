@@ -67,6 +67,8 @@ def get_request_limiter() -> RequestLimiter:
 
 _pipeline_lock = threading.Lock()
 NOT_CONFIGURED = "The answer service is not configured."
+# A different cause needs a different message: the person can wait for this one, not fix it.
+MODELS_UNAVAILABLE = "The answer service could not load its search models. Try again in a minute."
 
 
 def get_pipeline(
@@ -97,7 +99,7 @@ def get_pipeline(
             embedder, reranker = load_embedder(settings), load_reranker(settings)
         except Exception as exc:  # a missing model file, a corrupt cache, no disk space
             logger.error("could not load the retrieval models: %s", type(exc).__name__)
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, NOT_CONFIGURED) from None
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, MODELS_UNAVAILABLE) from None
         pipe = build_pipeline(settings, engine, embedder, reranker, stack)
         state.pipeline = pipe
         return pipe

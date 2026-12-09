@@ -69,6 +69,8 @@ def test_a_model_that_cannot_load_answers_503_and_is_retried_on_the_next_request
     with pytest.raises(HTTPException) as caught:
         chat.get_pipeline(request, s, engine=object())
     assert caught.value.status_code == 503
+    # Not the "not configured" text: the key is fine, so telling the person to fix it would mislead.
+    assert caught.value.detail == chat.MODELS_UNAVAILABLE != chat.NOT_CONFIGURED
     assert not hasattr(request.app.state, "pipeline")  # a failure is never remembered
 
     monkeypatch.setattr(chat, "load_embedder", lambda s: HashEmbedder())

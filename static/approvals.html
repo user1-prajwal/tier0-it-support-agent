@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tier0 - approvals</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="approvals.js"></script>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1>Tier0 <span class="badge">SIMULATED DEMO</span></h1>
+    <nav aria-label="Pages"><a href="index.html">Chat</a><a href="approvals.html">Approvals</a></nav>
+  </header>
+
+  <p class="banner" role="note">Demo workspace with synthetic users and documents. Approving a request
+    here runs it against simulated systems only: nothing real is changed.</p>
+
+  <section id="login" class="card" hidden>
+    <h2>Sign in</h2>
+    <form id="login-form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div class="row"><button id="login-button" type="submit">Sign in</button></div>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <div class="who"><span>Signed in as <strong id="who"></strong></span>
+      <button id="signout" class="secondary" type="button">Sign out</button></div>
+
+    <h2>Waiting for your decision</h2>
+    <p class="hint">Only requests that need your role are listed, and never your own requests:
+      someone else must decide those. The list does not update by itself.</p>
+    <div class="row">
+      <button id="refresh" type="button" class="secondary">Refresh</button>
+      <span id="list-status" class="hint" role="status"></span>
+    </div>
+    <div id="pending"></div>
+  </main>
+</div>
+</body>
+</html>

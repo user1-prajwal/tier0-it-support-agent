@@ -43,8 +43,8 @@ def code_of(path):
 
 
 def test_the_ui_files_exist():
-    assert {p.name for p in PAGES} >= {"index.html", "document.html"}
-    assert {p.name for p in SCRIPTS} >= {"common.js", "chat.js", "document.js"}
+    assert {p.name for p in PAGES} >= {"index.html", "document.html", "approvals.html"}
+    assert {p.name for p in SCRIPTS} >= {"common.js", "chat.js", "document.js", "approvals.js"}
 
 
 def test_no_script_inserts_markup_or_runs_text_as_code():
@@ -124,3 +124,19 @@ def test_the_text_box_limit_matches_the_servers_question_limit():
     page = int(re.search(r'id="question"[^>]*maxlength="(\d+)"', page_source)[1])
 
     assert page == server
+
+
+def test_a_decision_is_sent_only_from_a_button_and_says_nothing_about_who_decides():
+    script = code_of(STATIC / "approvals.js")
+
+    assert script.count("/decision`") == 1  # one place sends a decision
+    assert script.index("/decision`") > script.index("async function decide")
+    assert 'addEventListener("click", () => decide(' in script  # and only a click starts it
+    body = re.search(r"body: \{(.*?)\}", script)[1]
+    assert "decision" in body and "note" in body
+    assert not re.search(r"user|approver|role|email", body)  # the server uses the sign-in
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
+def test_every_page_links_to_the_approvals_page(page):
+    assert 'href="approvals.html"' in page.read_text()

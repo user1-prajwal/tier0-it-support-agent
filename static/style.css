@@ -69,3 +69,8 @@ a.cite, ul.sources a { color: var(--accent); }
 .section.cited { background: var(--sim-bg); border-radius: 6px; padding: 12px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.approval h3 { margin: 0 0 4px; font-size: 1rem; }
+.approval.decided { color: var(--muted); }
+dl.args { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; font-size: 0.9rem; }
+dl.args dt { font-weight: 600; }
+dl.args dd { margin: 0; overflow-wrap: anywhere; }

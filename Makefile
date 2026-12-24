@@ -1,10 +1,29 @@
-.PHONY: up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review rewrite-exp
+.PHONY: demo up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review rewrite-exp
 
 up:
 	docker compose up -d --build --wait
 
 down:
 	docker compose down
+
+# One command from a clean clone (needs Docker, make and openssl; nothing is installed on the host).
+# Everything runs inside the containers. Safe to run again: migrations, seeding and ingestion
+# only add what is missing.
+demo: .env
+	docker compose up -d --build --wait db
+	docker compose run --rm app alembic upgrade head
+	docker compose run --rm app python -m app.db.seed
+	docker compose run --rm app python -m app.ingest.cli corpus
+	docker compose run --rm app python -m app.warmup
+	docker compose up -d --build --wait
+	@echo "Open http://localhost:8000/  (users: alice, bob, carol, dave @demo.local; password: DEMO_PASSWORD in .env)"
+	@echo "For answers, set LLM_PROVIDER=groq and your own GROQ_API_KEY in .env, then run: docker compose up -d"
+
+# Creates .env with random secrets. It never overwrites an existing .env.
+.env:
+	cp .env.example .env
+	sed -i "s/change-me/$$(openssl rand -hex 16)/g; s/generate-with-openssl-rand-32/$$(openssl rand -hex 32)/" .env
+	@echo "Created .env with random secrets. Add your own GROQ_API_KEY later if you want answers."
 
 migrate:
 	alembic upgrade head

@@ -33,3 +33,20 @@ def test_dot_env_never_enters_the_image_and_no_key_is_written_in_a_deploy_file()
         text = (ROOT / name).read_text()
         assert "COPY .env" not in text and "COPY . " not in text
         assert "gsk_" not in text  # the prefix of a Groq key
+
+
+def test_make_demo_runs_every_setup_step_in_order_inside_the_containers():
+    makefile = (ROOT / "Makefile").read_text()
+    recipe = makefile.split("\ndemo:", 1)[1].split("\n\n", 1)[0]
+    steps = [
+        "alembic upgrade head",
+        "python -m app.db.seed",
+        "python -m app.ingest.cli corpus",
+        "python -m app.warmup",
+    ]
+
+    positions = [recipe.index(f"docker compose run --rm app {step}") for step in steps]
+
+    assert positions == sorted(positions)  # migrate, then seed, then ingest, then warm up
+    # The documents are mounted read-only, so the container can read but never change them.
+    assert any(line.startswith("- ./corpus:/srv/corpus:ro") for line in app_service_lines())

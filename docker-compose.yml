@@ -30,6 +30,7 @@ services:
       HOME: /srv
     volumes:
       - fastembed:/srv/.cache/fastembed  # downloaded models survive a rebuild
+      - ./corpus:/srv/corpus:ro
     ports:
       - "127.0.0.1:8000:8000"
 

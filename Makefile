@@ -1,4 +1,4 @@
-.PHONY: demo up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review rewrite-exp
+.PHONY: demo smoke up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review rewrite-exp
 
 up:
 	docker compose up -d --build --wait
@@ -84,3 +84,6 @@ rewrite-exp:
 
 # test:
 # 	LLM_PROVIDER=fake pytest
+# Checks a running demo from the outside. Same script CI runs.
+smoke:
+	bash scripts/smoke.sh

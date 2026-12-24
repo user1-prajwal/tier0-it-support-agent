@@ -50,3 +50,10 @@ def test_make_demo_runs_every_setup_step_in_order_inside_the_containers():
     assert positions == sorted(positions)  # migrate, then seed, then ingest, then warm up
     # The documents are mounted read-only, so the container can read but never change them.
     assert any(line.startswith("- ./corpus:/srv/corpus:ro") for line in app_service_lines())
+
+
+def test_ci_brings_up_the_demo_from_a_clean_checkout_and_smoke_tests_it():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+
+    assert ci.index("run: make demo") < ci.index("run: make smoke")
+    assert "secrets." not in ci  # CI is never given a provider key, so it cannot call a live model

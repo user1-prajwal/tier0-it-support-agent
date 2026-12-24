@@ -56,3 +56,27 @@ jobs:
 
       - name: Integration tests
         run: pytest tests/integration
+
+  # The brief's exit criterion: `make demo` brings up a working system from a clean checkout.
+  # This job does exactly that, then checks it from the outside (scripts/smoke.sh). No live LLM is
+  # called: .env is made from .env.example, which sets LLM_PROVIDER=fake.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Bring up the demo (migrate, seed, ingest, warm up the models)
+        run: make demo
+
+      - name: Smoke test
+        run: make smoke
+
+      - name: Show the logs when something failed
+        if: failure()
+        run: docker compose logs --tail 80
+
+      - name: Stop the demo
+        if: always()
+        run: docker compose down -v

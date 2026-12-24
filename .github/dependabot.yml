@@ -1,0 +1,16 @@
+# Weekly pull requests for out-of-date dependencies (BRIEF section 11, "stale dependencies").
+# Dependabot alerts for known vulnerabilities are a separate switch in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

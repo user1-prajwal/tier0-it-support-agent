@@ -74,3 +74,8 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 dl.args { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; font-size: 0.9rem; }
 dl.args dt { font-weight: 600; }
 dl.args dd { margin: 0; overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; }
+table.steps { font-size: 0.8rem; min-width: 640px; }
+.run-details { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.run-details[hidden] { display: none; }
+.run-details h3 { font-size: 0.95rem; margin: 12px 0 4px; }

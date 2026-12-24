@@ -43,8 +43,10 @@ def code_of(path):
 
 
 def test_the_ui_files_exist():
-    assert {p.name for p in PAGES} >= {"index.html", "document.html", "approvals.html"}
-    assert {p.name for p in SCRIPTS} >= {"common.js", "chat.js", "document.js", "approvals.js"}
+    pages = {"index.html", "document.html", "approvals.html", "runs.html"}
+    scripts = {"common.js", "chat.js", "document.js", "approvals.js", "runs.js"}
+    assert {p.name for p in PAGES} >= pages
+    assert {p.name for p in SCRIPTS} >= scripts
 
 
 def test_no_script_inserts_markup_or_runs_text_as_code():
@@ -138,5 +140,15 @@ def test_a_decision_is_sent_only_from_a_button_and_says_nothing_about_who_decide
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
-def test_every_page_links_to_the_approvals_page(page):
-    assert 'href="approvals.html"' in page.read_text()
+def test_every_page_links_to_the_approvals_and_runs_pages(page):
+    html = page.read_text()
+
+    assert 'href="approvals.html"' in html and 'href="runs.html"' in html
+
+
+def test_the_runs_page_only_reads():
+    script = code_of(STATIC / "runs.js")
+
+    assert "method" not in script  # api() sends GET unless a method is given
+    assert not re.search(r"POST|PUT|PATCH|DELETE", script)
+    assert script.count("api(") == 2  # the list and one run

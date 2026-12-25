@@ -42,7 +42,7 @@ def configure(monkeypatch, engine, **overrides):
     monkeypatch.setattr(main, "get_engine", lambda: engine)
 
 
-def overdue_approval(engine, w, tag):
+def overdue_approval(engine, w, tag, make_overdue):
     run, _ = create_or_get_run(
         engine,
         user_id=w.alice.id,
@@ -56,9 +56,9 @@ def overdue_approval(engine, w, tag):
         run.id,
         "unlock_account",
         {"username": "alice"},
-        ttl=timedelta(milliseconds=1),
+        ttl=timedelta(hours=24),
     )
-    time.sleep(0.05)  # now it is overdue
+    make_overdue(approval.id)  # now it is overdue
     return approval.id
 
 
@@ -92,8 +92,8 @@ def serve(during):
     return asyncio.run(go())
 
 
-def test_start_up_runs_the_housekeeping_once_before_serving(engine, w, monkeypatch):
-    approval_id = overdue_approval(engine, w, "startup")
+def test_start_up_runs_the_housekeeping_once_before_serving(engine, w, monkeypatch, make_overdue):
+    approval_id = overdue_approval(engine, w, "startup", make_overdue)
     # An interval of an hour: the thread cannot have done this, only the start-up run can.
     configure(monkeypatch, engine, sweep_interval_seconds=3600)
 
@@ -102,20 +102,22 @@ def test_start_up_runs_the_housekeeping_once_before_serving(engine, w, monkeypat
     assert seen == "EXPIRED"
 
 
-def test_the_thread_keeps_sweeping_while_the_app_runs_and_stops_with_it(engine, w, monkeypatch):
+def test_the_thread_keeps_sweeping_while_the_app_runs_and_stops_with_it(
+    engine, w, monkeypatch, make_overdue
+):
     configure(monkeypatch, engine, sweep_interval_seconds=0.05)
 
     def during():
         assert len(sweeper_threads()) == 1
-        approval_id = overdue_approval(engine, w, "later")  # made AFTER start-up
+        approval_id = overdue_approval(engine, w, "later", make_overdue)  # made AFTER start-up
         return wait_for(lambda: status_of(engine, approval_id) == "EXPIRED")
 
     assert serve(during) is True
     assert sweeper_threads() == []  # leaving the lifespan stopped it
 
 
-def test_the_sweeper_can_be_switched_off(engine, w, monkeypatch):
-    approval_id = overdue_approval(engine, w, "off")
+def test_the_sweeper_can_be_switched_off(engine, w, monkeypatch, make_overdue):
+    approval_id = overdue_approval(engine, w, "off", make_overdue)
     configure(monkeypatch, engine, background_sweeper=False, sweep_interval_seconds=0.05)
 
     def during():

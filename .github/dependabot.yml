@@ -14,3 +14,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # The brief fixes Python 3.12 (a newer one may lack wheels for onnxruntime). Only digest and
+    # patch updates are welcome; a minor or major Python bump is done by hand, after a test run.
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor

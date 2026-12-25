@@ -62,6 +62,38 @@ def engine():
 
 
 @pytest.fixture
+def make_overdue(engine):
+    """Return a function that makes a PENDING approval overdue, with no waiting at all.
+
+    Tests used to create an approval with a 1 millisecond lifetime and then wait (a fixed sleep,
+    then a poll of the database clock). Both were flaky on WSL2 and Docker, where the database
+    clock has stepped backwards: after the wait, a later `now()` could read an earlier time and the
+    "overdue" approval was still alive. No wait can be made safe against that.
+
+    So the test moves the approval's own timestamps one hour into the past instead. The
+    approvals_state_machine trigger forbids changing them (that is a real rule of the product, and
+    it stays on for every other test), so the trigger is switched off for this one statement and
+    back on in the same transaction. If the transaction fails, PostgreSQL rolls the DDL back too.
+    """
+
+    def make(approval_id):
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE approvals DISABLE TRIGGER approvals_state_machine"))
+            moved = conn.execute(
+                text(
+                    "UPDATE approvals SET created_at = now() - interval '2 hours', "
+                    "expires_at = now() - interval '1 hour' "
+                    "WHERE id = :id AND status = 'PENDING'"
+                ),
+                {"id": approval_id},
+            ).rowcount
+            conn.execute(text("ALTER TABLE approvals ENABLE TRIGGER approvals_state_machine"))
+        assert moved == 1, "no PENDING approval with that id"
+
+    return make
+
+
+@pytest.fixture
 def clean_db(engine):
     """Empty the document tables before a test that writes rows (test database only)."""
     with engine.begin() as conn:

@@ -14,7 +14,6 @@ Every test uses the real database. Nothing here calls a model.
 
 import json
 import threading
-import time
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -341,10 +340,10 @@ def test_repeating_a_decision_is_fine_but_the_opposite_decision_is_refused(engin
     assert late_approve.value.reason == "already_decided"
 
 
-def test_a_late_decision_expires_the_request_and_runs_nothing(engine, w):
+def test_a_late_decision_expires_the_request_and_runs_nothing(engine, w, make_overdue):
     run = new_run(engine, w.alice)
-    approval = request(engine, w.alice, run, ttl=timedelta(milliseconds=1))
-    time.sleep(0.05)
+    approval = request(engine, w.alice, run)
+    make_overdue(approval.id)
 
     with pytest.raises(AlreadyDecided) as late:
         decide_approval(engine, w.bob, approval.id, APPROVE)

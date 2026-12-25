@@ -5,6 +5,7 @@ happened: the app container did not receive LLM_PROVIDER or GROQ_API_KEY, so eve
 "The answer service is not configured."
 """
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,3 +58,12 @@ def test_ci_brings_up_the_demo_from_a_clean_checkout_and_smoke_tests_it():
 
     assert ci.index("run: make demo") < ci.index("run: make smoke")
     assert "secrets." not in ci  # CI is never given a provider key, so it cannot call a live model
+
+
+def test_the_base_image_is_pinned_by_digest_and_the_app_container_is_locked_down():
+    first_line = (ROOT / "Dockerfile").read_text().splitlines()[0]
+    lines = app_service_lines()
+
+    assert re.fullmatch(r"FROM python:3\.12-slim-bookworm@sha256:[0-9a-f]{64}", first_line)
+    assert any(line.startswith("- no-new-privileges:true") for line in lines)
+    assert "cap_drop:" in lines and any(line.startswith("- ALL") for line in lines)

@@ -6,8 +6,6 @@ a decision made here, and the result read back through the requester's own /chat
 """
 
 import json
-import time
-from datetime import timedelta
 
 import pytest
 from sqlalchemy import text
@@ -241,13 +239,11 @@ def test_nobody_decides_their_own_request(world, engine):
     assert events(engine)[-1] == "approval_refused"
 
 
-def test_a_late_decision_is_a_conflict_and_closes_the_request(world, engine):
-    # The request is made with a lifetime of one millisecond. (An UPDATE of a pending approval is
-    # refused by the database itself, so the lifetime is set when the request is created.)
-    client = world([UNLOCK], approval_ttl=timedelta(milliseconds=1))
+def test_a_late_decision_is_a_conflict_and_closes_the_request(world, engine, make_overdue):
+    client = world([UNLOCK])
     ask(client, ALICE, "Unlock my account", "alice-key-0001")
-    time.sleep(0.05)
     (approval_id,) = (r[0] for r in sql(engine, "SELECT id FROM approvals"))
+    make_overdue(approval_id)  # its lifetime ended an hour ago
     assert inbox(client, BOB) == []  # an overdue request is no longer offered
 
     response = decide(client, BOB, approval_id)

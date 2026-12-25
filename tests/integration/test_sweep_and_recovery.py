@@ -91,10 +91,10 @@ def run_row(engine, run):
 # --- the expiry sweep -------------------------------------------------------------------------
 
 
-def test_the_sweep_expires_overdue_requests_and_leaves_the_rest(engine, w):
-    old_run, overdue = ask_unlock(engine, w, "old", ttl=timedelta(milliseconds=1))
+def test_the_sweep_expires_overdue_requests_and_leaves_the_rest(engine, w, make_overdue):
+    old_run, overdue = ask_unlock(engine, w, "old", ttl=DAY)
     fresh_run, waiting = ask_unlock(engine, w, "new", ttl=DAY)
-    time.sleep(0.05)
+    make_overdue(overdue.id)
 
     assert expire_pending_approvals(engine) == 1
 
@@ -107,9 +107,9 @@ def test_the_sweep_expires_overdue_requests_and_leaves_the_rest(engine, w):
     assert alice_is_locked(engine)  # a sweep never executes anything
 
 
-def test_sweeping_again_changes_nothing_more(engine, w):
-    ask_unlock(engine, w, "old", ttl=timedelta(milliseconds=1))
-    time.sleep(0.05)
+def test_sweeping_again_changes_nothing_more(engine, w, make_overdue):
+    _, overdue = ask_unlock(engine, w, "old", ttl=DAY)
+    make_overdue(overdue.id)
     assert expire_pending_approvals(engine) == 1
 
     assert expire_pending_approvals(engine) == 0
@@ -128,9 +128,9 @@ def test_the_sweep_ignores_requests_that_were_already_decided(engine, w):
     assert not alice_is_locked(engine)  # and it stays executed
 
 
-def test_a_sweep_racing_a_late_decision_expires_the_request_once(engine, w):
-    run, approval = ask_unlock(engine, w, "race", ttl=timedelta(milliseconds=1))
-    time.sleep(0.05)
+def test_a_sweep_racing_a_late_decision_expires_the_request_once(engine, w, make_overdue):
+    run, approval = ask_unlock(engine, w, "race", ttl=DAY)
+    make_overdue(approval.id)
     start = threading.Barrier(2)
     found = {}
 

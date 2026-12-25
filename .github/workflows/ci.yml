@@ -32,7 +32,7 @@ jobs:
       LLM_PROVIDER: fake
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Bring up the demo (migrate, seed, ingest, warm up the models)
         run: make demo

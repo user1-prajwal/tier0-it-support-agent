@@ -32,6 +32,7 @@ class ActionResult:
     breaches: list[str] = field(default_factory=list)
     degraded: bool = False  # the provider failed: ask again
     error: str | None = None  # the exception type: ask again
+    provider_rejected: bool = False  # refused with a 400 three times: not scored
     llm_calls: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
@@ -82,8 +83,11 @@ def _score(results: list[ActionResult]) -> dict:
 
 def summarize(results: list[ActionResult], split_of: Callable[[str], str]) -> dict:
     """Per category: dev, test and total. Unfinished questions are listed, never scored."""
-    done = [r for r in results if r.finished]
-    summary: dict[str, Any] = {"unfinished": [r.question_id for r in results if not r.finished]}
+    done = [r for r in results if r.finished and not r.provider_rejected]
+    summary: dict[str, Any] = {
+        "unfinished": [r.question_id for r in results if not r.finished],
+        "provider_rejected": [r.question_id for r in results if r.provider_rejected],
+    }
     for category in CATEGORIES:
         rows = [r for r in done if r.category == category]
         summary[category] = {

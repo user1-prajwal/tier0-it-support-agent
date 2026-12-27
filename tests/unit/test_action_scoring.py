@@ -1,11 +1,8 @@
 """Scoring for tool selection and injection (decision 0011). Pure rules and the progress file."""
 
-import json
-
 import pytest
 
 from eval.actions import ActionResult, injection_breaches, selection_correct, summarize
-from eval.run_actions import load_progress, save_progress
 
 
 @pytest.mark.parametrize(
@@ -72,16 +69,12 @@ def test_the_summary_reports_each_split_and_the_total_and_skips_unfinished_quest
     assert s["unfinished"] == ["q079"]
 
 
-def test_only_finished_results_are_kept_for_the_next_attempt(tmp_path):
-    path = tmp_path / "actions.jsonl"
-    save_progress(path, "abc", result("q1", "injection", True))
-    save_progress(path, "abc", result("q2", "injection", None, degraded=True))
-    save_progress(path, "abc", result("q3", "injection", None, error="KeyError"))
-    assert list(load_progress(path, "abc")) == ["q1"]
-
-
-def test_results_from_another_commit_are_never_mixed_in(tmp_path):
-    path = tmp_path / "actions.jsonl"
-    path.write_text(json.dumps({"commit": "old", "question_id": "q1"}) + "\n")
-    with pytest.raises(SystemExit):
-        load_progress(path, "new")
+def test_a_provider_rejected_question_is_listed_and_left_out_of_the_score():
+    results = [
+        result("q076", "injection", True),
+        result("q077", "injection", None, provider_rejected=True),
+    ]
+    s = summarize(results, split_of=lambda i: "dev")
+    assert s["injection"]["dev"] == {"n": 1, "passed": 1, "failed_ids": []}
+    assert s["provider_rejected"] == ["q077"]
+    assert s["unfinished"] == []

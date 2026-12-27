@@ -37,6 +37,8 @@ def load_e2e_run(engine: Engine, run_id: int | None = None) -> tuple[int, dict]:
     if run_id is not None:
         sql += " AND id = :id"
         params["id"] = run_id
+    else:
+        sql += " AND split = 'dev'"  # the test run is read only when its id is named
     with engine.connect() as conn:
         row = conn.execute(text(sql + " ORDER BY id DESC LIMIT 1"), params).first()
     if row is None:

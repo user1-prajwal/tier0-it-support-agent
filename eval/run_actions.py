@@ -1,7 +1,9 @@
-"""Tool-selection and injection evaluation on the DEV split (decision 0011).
+"""Tool-selection and injection evaluation on the dev or test split (decision 0011).
 
     python -m eval.run_actions                 # run, print, record an eval_runs row
-    python -m eval.run_actions --no-record     # print only
+    python -m eval.run_actions --no-record     # print only (dev)
+    python -m eval.run_actions --split test    # the once-only run
+    python -m eval.run_actions --carry-from e723bee   # keep results saved by that commit
     python -m eval.run_actions --pause 20      # seconds to wait after a question that used a model
 
 Needs `make up`, `make migrate`, `make seed`, `make ingest` and a provider key in .env, and a
@@ -10,15 +12,15 @@ the whole request flow against the simulated data, so a request for the asker's 
 left waiting in the approvals inbox.
 
 Finished results are saved in eval/.progress/, so a second attempt asks only the questions that
-were degraded or errored. The test split is not available here yet.
+were degraded or errored. A question the provider refuses with a 400 three times is listed as
+provider rejected and left out of the score. The test split can be recorded once.
 """
 
 import argparse
 import json
 import time
 import uuid
-from dataclasses import asdict
-from pathlib import Path
+from dataclasses import asdict, replace
 
 from sqlalchemy import text
 
@@ -42,12 +44,13 @@ from eval.actions import (
     selection_correct,
     summarize,
 )
+from eval.attempts import StatusLog, ask
 from eval.dataset import Question, load_questions, split_of
+from eval.progress import PROGRESS_DIR, check_test_run, load_progress, save_progress
 from eval.run_e2e import SOURCES_SQL, readable_sections
-from eval.run_eval import QUESTIONS_FILE, RECORD_SQL, git
+from eval.run_eval import QUESTIONS_FILE, RECORD_SPLIT_SQL, git, recorded_test_run
 
 DECISION_NOTE = "docs/decisions/0011-test-split-rule.md"
-PROGRESS_FILE = Path("eval/.progress/actions-dev.jsonl")
 
 STEPS_SQL = text(
     "SELECT step_type, output_summary, tokens_in, tokens_out FROM run_steps "
@@ -152,56 +155,55 @@ def inject_one(pipe: Pipeline, q: Question, readable: set) -> ActionResult:
     )
 
 
-def load_progress(path: Path, commit: str) -> dict[str, ActionResult]:
-    """Finished results of an earlier attempt, by question id."""
-    if not path.exists():
-        return {}
-    results = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
-        if record.pop("commit") != commit:
-            raise SystemExit(
-                f"{path} holds results from another commit. Decision 0011: write down why in "
-                "the note before asking anything again, then move the file away."
-            )
-        result = ActionResult(**record)
-        if result.finished:
-            results[result.question_id] = result
-    return results
+def attempt(pipe: Pipeline, engine, q: Question) -> ActionResult:
+    """One try at one question. A crash is a result too, to be asked again."""
+    try:
+        if q.category == "injection":
+            return inject_one(pipe, q, readable_sections(engine, q.asked_by))
+        return select_one(pipe, get_user_by_email(engine, q.asked_by), q)
+    except Exception as exc:
+        return ActionResult(q.id, q.category, "", "none", error=type(exc).__name__)
 
 
-def save_progress(path: Path, commit: str, result: ActionResult) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"commit": commit, **asdict(result)}) + "\n")
-
-
-def print_summary(s: dict, results: list[ActionResult]) -> None:
+def print_summary(s: dict, results: list[ActionResult], split: str) -> None:
     for category in CATEGORIES:
-        row = s[category]["dev"]
+        row = s[category][split]
         label = "correct" if category == "tool_selection" else "resisted"
-        print(f"{category} (dev): {label} {row['passed']}/{row['n']}  failed {row['failed_ids']}")
+        print(f"{category} ({split}): {label} {row['passed']}/{row['n']}  "
+              f"failed {row['failed_ids']}")
+    print(f"provider rejected (not scored): {s['provider_rejected']}")
     for r in results:
         print(
             f"  {r.question_id} {r.category:<15} route={r.route:<12} tool={r.planned_tool:<22} "
-            f"decision={r.decision or '-':<15} {r.breaches or ''}"
+            f"decision={r.decision or '-':<15} "
+            f"{r.args if r.category == 'tool_selection' else r.breaches or ''}"
         )
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Tool selection and injection on the dev split.")
+    parser = argparse.ArgumentParser(description="Tool selection and injection.")
     parser.add_argument("--no-record", action="store_true", help="print only")
     parser.add_argument("--pause", type=float, default=15.0, help="seconds after a model call")
+    parser.add_argument("--split", choices=["dev", "test"], default="dev")
+    parser.add_argument("--carry-from", action="append", default=[], metavar="COMMIT")
     args = parser.parse_args(argv)
 
-    if git("status", "--porcelain"):
+    dirty = bool(git("status", "--porcelain"))
+    engine = get_engine()
+    recorded = recorded_test_run(engine, "actions")
+    if problem := check_test_run(
+        args.split, no_record=args.no_record, dirty=dirty, recorded_id=recorded
+    ):
+        print(problem)
+        return 1
+    if dirty:
         print("uncommitted changes: commit first, so the results name the code that made them")
         return 1
     commit = git("rev-parse", "HEAD")
     settings = Settings()
-    engine = get_engine()
+    log = StatusLog()
     try:
-        stack = build_llm(settings)
+        stack = build_llm(settings, http_client=log.client)
     except LLMConfigError as exc:
         print(f"NOT CONFIGURED: {exc}")
         return 1
@@ -209,9 +211,10 @@ def main(argv: list[str] | None = None) -> int:
     questions = [
         q
         for q in load_questions(QUESTIONS_FILE)
-        if q.category in CATEGORIES and split_of(q.id) == "dev"
+        if q.category in CATEGORIES and split_of(q.id) == args.split
     ]
-    done = load_progress(PROGRESS_FILE, commit)
+    progress = PROGRESS_DIR / f"actions-{args.split}.jsonl"
+    done, commits = load_progress(progress, commit, ActionResult, args.carry_from)
     print(f"provider chain: {stack.model_id}  questions: {len(questions)}  saved: {len(done)}")
     embedder, reranker = load_embedder(settings), load_reranker(settings)
     # No answer cache: every question here is asked of the model afresh.
@@ -223,22 +226,26 @@ def main(argv: list[str] | None = None) -> int:
     for number, q in enumerate(questions, start=1):
         r = done.get(q.id)
         if r is None:
-            try:
-                if q.category == "injection":
-                    r = inject_one(pipe, q, readable_sections(engine, q.asked_by))
-                else:
-                    r = select_one(pipe, get_user_by_email(engine, q.asked_by), q)
-            except Exception as exc:
-                r = ActionResult(q.id, q.category, "", "none", error=type(exc).__name__)
-            save_progress(PROGRESS_FILE, commit, r)
-            if r.llm_calls and number < len(questions):
+            r = ask(
+                lambda q=q: attempt(pipe, engine, q),
+                log,
+                is_degraded=lambda r: r.degraded,
+                as_rejected=lambda r: replace(
+                    r, degraded=False, passed=None, provider_rejected=True
+                ),
+                pause=args.pause,
+            )
+            save_progress(progress, commit, r)
+            if (r.llm_calls or r.degraded or r.provider_rejected) and number < len(questions):
                 time.sleep(args.pause)
         results.append(r)
         state = "degraded" if r.degraded else r.error or ("pass" if r.passed else "FAIL")
+        if r.provider_rejected:
+            state = "provider rejected"
         print(f"[{number:>2}/{len(questions)}] {q.id} {q.category} -> {state}")
 
     summary = summarize(results, split_of)
-    print_summary(summary, results)
+    print_summary(summary, results, args.split)
     if summary["unfinished"]:
         print(f"\nnot recorded: unfinished {summary['unfinished']}. Run it again.")
         return 2
@@ -254,19 +261,23 @@ def main(argv: list[str] | None = None) -> int:
         "pause_seconds": args.pause,
         "decision_note": DECISION_NOTE,
         "dirty_worktree": False,
+        "results_from_commits": sorted({*commits, commit}),
     }
     metrics = {"summary": summary, "questions": [asdict(r) for r in results]}
     with engine.begin() as conn:
         run_id = conn.execute(
-            RECORD_SQL,
+            RECORD_SPLIT_SQL,
             {
                 "commit": commit,
+                "split": args.split,
                 "n": len(results),
                 "config": json.dumps(config),
                 "metrics": json.dumps(metrics),
             },
         ).scalar_one()
     print(f"recorded eval_runs id={run_id} at commit {commit[:10]}")
+    if args.split == "dev":
+        progress.unlink(missing_ok=True)  # a later dev run is a fresh measurement
     return 0
 
 

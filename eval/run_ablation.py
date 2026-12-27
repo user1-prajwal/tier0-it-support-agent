@@ -34,12 +34,14 @@ from eval.metrics import (
     recall_at_k,
     sign_test_p,
 )
+from eval.progress import check_test_run
 from eval.run_eval import (
     QUESTIONS_FILE,
-    RECORD_SQL,
+    RECORD_SPLIT_SQL,
     SECTIONS_SQL,
     git,
     group_ids_of,
+    recorded_test_run,
     unreachable_gold,
 )
 
@@ -282,13 +284,25 @@ def render_doc(config: dict, metrics: dict, run_id: int, commit: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Retrieval ablation on the dev split.")
+    parser = argparse.ArgumentParser(description="Retrieval ablation.")
     parser.add_argument("--prefix", choices=["none", "bge"], default="none")
     parser.add_argument("--no-record", action="store_true", help="print only")
+    parser.add_argument("--split", choices=["dev", "test"], default="dev")
     args = parser.parse_args(argv)
 
     settings = Settings()
     engine = get_engine()
+    if args.split == "test" and args.prefix != "none":
+        print("the test split is run with the default settings only (decision 0011)")
+        return 1
+    if problem := check_test_run(
+        args.split,
+        no_record=args.no_record,
+        dirty=bool(git("status", "--porcelain")),
+        recorded_id=recorded_test_run(engine, "ablation"),
+    ):
+        print(problem)
+        return 1
     questions = load_questions(QUESTIONS_FILE)
     records = [json.loads(line) for line in QUESTIONS_FILE.read_text().splitlines() if line.strip()]
     llm_drafted = sum(1 for r in records if r.get("llm_drafted") is True)
@@ -311,9 +325,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"the database holds {sorted(models)},the configured model is {settings.embed_model}")
         return 1
 
-    scored = [q for q in questions if q.answerable and split_of(q.id) == "dev"]
+    scored = [q for q in questions if q.answerable and split_of(q.id) == args.split]
     if not scored:
-        print("no answerable dev questions to score")
+        print("no answerable questions to score in this split")
         return 1
     n = len(scored)
 
@@ -394,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
             for uri, heading in gold_sections
         ]
 
-    print(f"ablation | split: dev | n = {n} | query prefix: {args.prefix}")
+    print(f"ablation | split: {args.split} | n = {n} | query prefix: {args.prefix}")
     print(f"{'method':<17}{'R@1':>10}{'R@5':>10}{'R@10':>10}{'MRR':>8}{'ms':>9}")
     for key, label in METHODS:
         s = method_stats[key]
@@ -445,9 +459,10 @@ def main(argv: list[str] | None = None) -> int:
     }
     with engine.begin() as conn:
         run_id = conn.execute(
-            RECORD_SQL,
+            RECORD_SPLIT_SQL,
             {
                 "commit": commit,
+                "split": args.split,
                 "n": n,
                 "config": json.dumps(config),
                 "metrics": json.dumps(metrics),
@@ -455,7 +470,9 @@ def main(argv: list[str] | None = None) -> int:
         ).scalar_one()
     print(f"recorded eval_runs id={run_id} at commit {commit[:10]}")
 
-    if dirty:
+    if args.split == "test":
+        print("docs/EVAL.md was not written: the final report is written from the recorded rows")
+    elif dirty:
         print("warning: uncommitted changes. The row is flagged dirty and EVAL.md was NOT written")
     elif args.prefix != "none":
         print("docs/EVAL.md was not written: it always describes the default (no prefix) setting")

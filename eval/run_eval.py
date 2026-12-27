@@ -53,6 +53,24 @@ RECORD_SQL = text(
 )
 
 
+RECORD_SPLIT_SQL = text(
+    """
+    INSERT INTO eval_runs (git_commit, split, n_questions, config, metrics)
+    VALUES (:commit, :split, :n, CAST(:config AS jsonb), CAST(:metrics AS jsonb))
+    RETURNING id
+    """
+)
+TEST_RUN_SQL = text(
+    "SELECT id FROM eval_runs WHERE split = 'test' AND config->>'kind' = :kind ORDER BY id LIMIT 1"
+)
+
+
+def recorded_test_run(engine: Engine, kind: str) -> int | None:
+    """The id of the test-split run of this kind, if there already is one."""
+    with engine.connect() as conn:
+        return conn.execute(TEST_RUN_SQL, {"kind": kind}).scalar_one_or_none()
+
+
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
 

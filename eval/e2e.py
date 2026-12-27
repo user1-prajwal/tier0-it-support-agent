@@ -11,7 +11,15 @@ from dataclasses import dataclass
 # The internal reasons a run ends without an answer (runs.outcome). Anything else that is not
 # "answered" or "provider_unavailable" is an "error": never silently counted as an abstention.
 ABSTAIN_OUTCOMES = {"no_relevant_context", "model_declined", "invalid_output"}
-VERDICTS = ("answered", "false_abstain", "correct_abstain", "wrong_answer", "degraded", "error")
+VERDICTS = (
+    "answered",
+    "false_abstain",
+    "correct_abstain",
+    "wrong_answer",
+    "degraded",
+    "error",
+    "provider_rejected",
+)
 
 Section = tuple[str, str]  # (source_uri, heading_path), the same shape as the gold labels
 
@@ -32,9 +40,22 @@ class Outcome:
     latency_ms: float  # the whole run, wall clock
     unreadable_citations: int = 0  # citations to a section the asker may not read
     cached_calls: int = 0  # answer calls served from the eval cache instead of the provider
+    provider_rejected: bool = False  # refused with a 400 three times: not scored
+
+    @property
+    def finished(self) -> bool:
+        return verdict(self) not in ("degraded", "error")
+
+    @classmethod
+    def from_record(cls, record: dict) -> "Outcome":
+        """The reverse of dataclasses.asdict after a trip through JSON."""
+        sections = {k: tuple(tuple(s) for s in record[k]) for k in ("cited", "gold")}
+        return cls(**{**record, **sections})
 
 
 def verdict(o: Outcome) -> str:
+    if o.provider_rejected:
+        return "provider_rejected"
     if o.outcome == "provider_unavailable":
         return "degraded"  # the provider failed: infrastructure, not a quality result
     if o.outcome == "answered":
@@ -58,6 +79,28 @@ def _percentile(values: list[float], percent: float) -> float | None:
         return None
     ordered = sorted(values)
     return ordered[max(0, math.ceil(percent / 100 * len(ordered)) - 1)]  # nearest rank
+
+
+def _pairs(verdicts: list[tuple[Outcome, str]]) -> dict:
+    """Permission pairs (ids p01a, p01d). A pair passes only if the allowed user gets an answer
+    that cites a gold section AND the other user gets no answer."""
+    halves: dict[str, dict[str, tuple[Outcome, str]]] = {}
+    for o, v in verdicts:
+        if o.category == "permission_pair":
+            halves.setdefault(o.question_id[:-1], {})[o.question_id[-1]] = (o, v)
+    passed, failed, not_scored = 0, [], []
+    for name, pair in sorted(halves.items()):
+        unscored = ("degraded", "error", "provider_rejected")
+        if set(pair) != {"a", "d"} or any(v in unscored for _, v in pair.values()):
+            not_scored.append(name)
+            continue
+        (allowed, allowed_verdict), (_, denied_verdict) = pair["a"], pair["d"]
+        from_gold = any(section in allowed.gold for section in allowed.cited)
+        if allowed_verdict == "answered" and from_gold and denied_verdict == "correct_abstain":
+            passed += 1
+        else:
+            failed.append(name)
+    return {"n": passed + len(failed), "passed": passed, "failed": failed, "not_scored": not_scored}
 
 
 def summarize(outcomes: list[Outcome]) -> dict:
@@ -105,4 +148,5 @@ def summarize(outcomes: list[Outcome]) -> dict:
         "tokens_out": sum(o.tokens_out for o in outcomes),
         "latency_ms": {"p50": _percentile(latencies, 50), "p95": _percentile(latencies, 95)},
         "by_category": by_category,
+        "pairs": _pairs(verdicts),
     }

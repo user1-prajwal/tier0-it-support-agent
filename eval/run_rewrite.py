@@ -27,7 +27,7 @@ from app.llm.privacy import question_message
 from app.orchestrator.wiring import load_embedder, load_reranker
 from app.retrieval.gate import gate_passes
 from app.retrieval.retrieve import retrieve
-from eval.dataset import Question, load_questions, split_of
+from eval.dataset import Question, knowledge_questions, load_questions, split_of
 from eval.review_e2e import load_e2e_run
 from eval.rewrite import REWRITE_SYSTEM, clean_rewrite, rule_verdict, tally
 from eval.run_eval import QUESTIONS_FILE, RECORD_SQL, git
@@ -133,8 +133,9 @@ def main(argv: list[str] | None = None) -> int:
     baseline_id, metrics = load_e2e_run(engine, args.baseline_run)
     baseline = {q["question_id"]: q for q in metrics["questions"]}
     chosen = [
-        q for q in load_questions(QUESTIONS_FILE)
+        q for q in knowledge_questions(load_questions(QUESTIONS_FILE))
         if split_of(q.id) == "dev"
+        and q.id in baseline  # questions added after the baseline run have nothing to compare
         and (
             not q.answerable
             or (baseline[q.id]["verdict"] == "false_abstain"

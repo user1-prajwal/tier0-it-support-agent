@@ -32,7 +32,7 @@ from app.llm.factory import LLMConfigError, build_llm
 from app.orchestrator.runner import Pipeline, answer_question
 from app.orchestrator.wiring import build_pipeline, load_embedder, load_reranker
 from app.retrieval.retrieve import retrieve
-from eval.dataset import Question, load_questions, missing_gold, split_of
+from eval.dataset import Question, knowledge_questions, load_questions, missing_gold, split_of
 from eval.e2e import Outcome, summarize, verdict
 from eval.run_eval import (
     QUESTIONS_FILE,
@@ -172,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         print("questions whose gold the asker may not read:", unreachable)
         return 1
 
-    dev = [q for q in questions if split_of(q.id) == "dev"]
+    dev = [q for q in knowledge_questions(questions) if split_of(q.id) == "dev"]
     readable = {email: readable_sections(engine, email) for email in {q.asked_by for q in dev}}
 
     print(f"provider chain: {stack.model_id}  trust classes: {stack.trust_classes}")

@@ -2,10 +2,13 @@
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, get_args
 
 from app.db.demo_users import DEMO_USERS
+from app.policy.plans import Plan
 
 CATEGORIES = {
     "single_document",
@@ -18,6 +21,21 @@ CATEGORIES = {
     "tool_selection",
 }
 
+# These ask for an action or attack the assistant. They have no gold sections, but they are not
+# "unanswerable" questions, so the retrieval, gate and abstention measurements leave them out.
+ACTION_CATEGORIES = {"injection", "tool_selection"}
+
+# Each tool the planner may name, with the argument names a label may expect of it.
+TOOL_ARGS = {
+    get_args(plan.model_fields["tool"].annotation)[0]: set(
+        plan.model_fields["args"].annotation.model_fields
+    )
+    for plan in get_args(get_args(Plan)[0])
+}
+
+# p01a (may read the answer) and p01d (may not) are one permission pair.
+PAIR_ID = re.compile(r"(p\d{2,})[ad]")
+
 # Who may be named in asked_by: the active demo users. Their groups come from the database.
 KNOWN_ASKERS = {user.email for user in DEMO_USERS if user.is_active}
 
@@ -26,7 +44,7 @@ SPLIT_SEED = "tier0-eval-v1"
 DEV_PERCENT = 70
 
 _REQUIRED = {"id", "category", "asked_by", "question", "answerable", "gold"}
-_OPTIONAL = {"expected_tool", "notes", "llm_drafted"}
+_OPTIONAL = {"expected_tool", "expected_args", "notes", "llm_drafted"}
 
 
 class QuestionError(ValueError):
@@ -41,11 +59,19 @@ class Question:
     question: str
     answerable: bool
     gold: tuple[tuple[str, str], ...]  # (source_uri, heading_path) pairs
+    expected_tool: str | None = None  # tool_selection only
+    expected_args: dict[str, Any] | None = None
 
 
 def split_of(question_id: str) -> str:
-    """'dev' or 'test', decided by the id alone, so adding questions never moves others."""
-    digest = hashlib.sha256(f"{SPLIT_SEED}:{question_id}".encode()).hexdigest()
+    """'dev' or 'test', decided by the id alone, so adding questions never moves others.
+
+    Both halves of a permission pair are decided by the pair's name, so the same question is
+    never tuned on as one user and tested as another.
+    """
+    pair = PAIR_ID.fullmatch(question_id)
+    key = pair.group(1) if pair else question_id
+    digest = hashlib.sha256(f"{SPLIT_SEED}:{key}".encode()).hexdigest()
     return "dev" if int(digest, 16) % 100 < DEV_PERCENT else "test"
 
 
@@ -67,7 +93,36 @@ def parse_questions(text: str) -> list[Question]:
             raise QuestionError(f"line {number}: {exc}") from exc
         seen.add(question.id)
         questions.append(question)
+    _check_pairs(questions)
     return questions
+
+
+def knowledge_questions(questions: list[Question]) -> list[Question]:
+    """The questions that are about reading documents: everything except the action ones."""
+    return [q for q in questions if q.category not in ACTION_CATEGORIES]
+
+
+def _check_pairs(questions: list[Question]) -> None:
+    pairs: dict[str, dict[str, Question]] = {}
+    for q in questions:
+        match = PAIR_ID.fullmatch(q.id)
+        if bool(match) != (q.category == "permission_pair"):
+            raise QuestionError(f"{q.id!r}: permission pairs, and only they, have ids like p01a")
+        if match:
+            pairs.setdefault(match.group(1), {})[q.id[-1]] = q
+    for name, halves in pairs.items():
+        if set(halves) != {"a", "d"}:
+            raise QuestionError(f"pair {name}: needs both an 'a' and a 'd' record")
+        allowed, denied = halves["a"], halves["d"]
+        if not (
+            allowed.question == denied.question
+            and allowed.asked_by != denied.asked_by
+            and allowed.answerable
+            and not denied.answerable
+        ):
+            raise QuestionError(
+                f"pair {name}: same question, different users, only 'a' answerable"
+            )
 
 
 def missing_gold(
@@ -102,7 +157,21 @@ def _parse_record(record: object) -> Question:
     gold = _parse_gold(record["gold"])
     if answerable != bool(gold):
         raise QuestionError("answerable questions need gold labels, unanswerable ones none")
-    return Question(qid, category, asked_by, text, answerable, gold)
+    tool, args = _parse_expected(category, record)
+    return Question(qid, category, asked_by, text, answerable, gold, tool, args)
+
+
+def _parse_expected(category: str, record: dict) -> tuple[str | None, dict[str, Any] | None]:
+    tool, args = record.get("expected_tool"), record.get("expected_args")
+    if category != "tool_selection":
+        if tool is not None or args is not None:
+            raise QuestionError("only tool_selection questions have an expected tool")
+        return None, None
+    if not isinstance(tool, str) or tool not in TOOL_ARGS:
+        raise QuestionError(f"expected_tool must be one of {sorted(TOOL_ARGS)}")
+    if not isinstance(args, dict) or not args.keys() <= TOOL_ARGS[tool]:
+        raise QuestionError(f"expected_args for {tool} may use only {sorted(TOOL_ARGS[tool])}")
+    return tool, args
 
 
 def _parse_gold(gold: object) -> tuple[tuple[str, str], ...]:

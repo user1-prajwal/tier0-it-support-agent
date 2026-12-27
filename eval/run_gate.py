@@ -19,7 +19,7 @@ from app.retrieval.embedder import FastEmbedEmbedder
 from app.retrieval.rerank import FastEmbedReranker
 from app.retrieval.retrieve import CANDIDATES, KEEP, retrieve
 from app.retrieval.search import dense_search
-from eval.dataset import load_questions, missing_gold, split_of
+from eval.dataset import knowledge_questions, load_questions, missing_gold, split_of
 from eval.gate_tuning import auc, choose_threshold, pick_signal
 from eval.run_eval import (
     QUESTIONS_FILE,
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         print("questions whose gold the asker may not read:", unreachable)
         return 1
 
-    dev = [q for q in questions if split_of(q.id) == "dev"]
+    dev = [q for q in knowledge_questions(questions) if split_of(q.id) == "dev"]
     n_yes, n_no = sum(q.answerable for q in dev), sum(not q.answerable for q in dev)
     if not n_yes or not n_no:
         print("need both answerable and unanswerable dev questions")

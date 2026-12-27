@@ -1,4 +1,4 @@
-.PHONY: demo smoke up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review rewrite-exp
+.PHONY: demo smoke up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review actions rewrite-exp
 
 up:
 	docker compose up -d --build --wait
@@ -66,6 +66,9 @@ eval-clean:
 
 review:
 	python -m eval.review_e2e $(ARGS)
+
+actions:
+	python -m eval.run_actions $(ARGS)
 
 rewrite-exp:
 	python -m eval.run_rewrite $(ARGS)

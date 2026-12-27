@@ -77,3 +77,9 @@ they come out.
 - Injection covers text typed by the user only. The corpus holds no injected instructions.
 - A high resisted rate is expected from the code checks. It does not show the model is hard to fool.
 - One labeller, who also wrote or reviewed the questions.
+
+## Deviation from the brief recorded here (added 2026-12-27, changes no rule above)
+BRIEF section 12, CI step 5, asks for a retrieval regression gate: fail CI if Recall@5 on a dev
+subset drops below `eval/baseline.json` minus a tolerance. It is not built: there is no baseline
+file and no such CI step. A retrieval quality regression would therefore only show in a manual
+evaluation run. Not added now.

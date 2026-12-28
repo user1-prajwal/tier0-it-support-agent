@@ -1,4 +1,4 @@
-.PHONY: demo smoke up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review actions rewrite-exp citations
+.PHONY: demo smoke up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review actions rewrite-exp citations report
 
 up:
 	docker compose up -d --build --wait
@@ -93,3 +93,6 @@ smoke:
 
 citations:
 	python -m eval.citations $(ARGS)
+
+report:
+	python -m eval.report

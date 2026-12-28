@@ -230,7 +230,8 @@ models:
 
 ```bash
 make leakage      # the 80-pair permission matrix, records an eval_runs row
-make ablation     # dense, full-text, hybrid, hybrid + rerank; writes docs/EVAL.md
+make ablation     # dense, full-text, hybrid, hybrid + rerank; records an eval_runs row
+make report       # writes docs/EVAL.md from the recorded eval_runs rows
 make gate         # tunes the confidence threshold on the dev split
 make e2e          # full pipeline against a real provider (needs a key in .env)
 ```
@@ -248,5 +249,5 @@ their model cards for their licences.
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): flows, modules, differences from the plan
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): threats, controls, tests, known limits
-- [docs/EVAL.md](docs/EVAL.md): the retrieval evaluation in full
+- [docs/EVAL.md](docs/EVAL.md): the evaluation in full
 - `docs/decisions/`: one note per decision, with the alternatives that were rejected

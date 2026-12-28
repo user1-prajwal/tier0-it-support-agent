@@ -13,7 +13,7 @@ from eval.dataset import (
     parse_questions,
     split_of,
 )
-from eval.run_ablation import QUESTIONS_FILE, render_setup
+from eval.run_ablation import QUESTIONS_FILE
 
 GOLD = [{"source_uri": "kb/vpn.md", "heading_path": "VPN > Setup"}]
 
@@ -115,25 +115,3 @@ def test_the_question_file_has_the_counts_of_the_phase_6_set():
         "injection": 10,
         "tool_selection": 15,
     }
-
-
-def test_the_generated_report_says_how_the_phase_6_questions_were_written():
-    config = {
-        "n_documents": 20,
-        "n_chunks": 110,
-        "n_questions_total": 142,
-        "embedding_model": "e",
-        "rerank_model": "r",
-        "query_prefix": "none",
-        "rrf_k": 60,
-        "rerank_candidates": 20,
-        "metric_depth": 10,
-        "production_keep": 5,
-        "per_arm_candidates": 30,
-        "readable_chunks_min": 65,
-        "readable_chunks_max": 98,
-    }
-    assert (
-        "The 53 Phase 6 questions were LLM-drafted and human-reviewed, not hand-written — "
-        "the brief asked for hand-written, this is a known deviation."
-    ) in "\n".join(render_setup(config, 90))

@@ -1,5 +1,7 @@
 """The final report: every number comes from a named eval_runs row, and the right one."""
 
+from dataclasses import replace
+
 import pytest
 
 from eval.report import DRAFTING_NOTE, ROWS, Row, check_row, render
@@ -102,6 +104,12 @@ def test_every_row_and_commit_is_named(doc):
         assert expected.commit in doc
 
 
+def test_a_row_recorded_with_uncommitted_changes_is_marked_where_it_is_used(doc):
+    assert "| 16† |" not in doc and "`1a8ab06` †" in doc
+    assert "(row 16 †)" in doc
+    assert ROWS["rewrite"].dirty_note in doc
+
+
 def test_dev_and_test_are_reported_side_by_side(doc):
     assert "| Measure | Dev (row 19) | Test (row 22) |" in doc
     assert "26/34 = 0.765" in doc and "10/24 = 0.417" in doc
@@ -153,3 +161,17 @@ def test_a_row_that_is_not_the_expected_one_is_refused(changes):
 def test_a_missing_row_is_refused():
     with pytest.raises(SystemExit, match="id=22"):
         check_row(ROWS["e2e_test"], None)
+
+
+def test_a_declared_dirty_row_is_accepted_only_if_it_really_is_dirty():
+    expected = replace(ROWS["rewrite"], dirty_note="why")
+    row = {"split": expected.split, "git_commit": expected.commit + "abc", "metrics": {},
+           "config": {"kind": expected.kind, "dirty_worktree": True}}
+    assert check_row(expected, row).id == expected.id
+    clean = row | {"config": {"kind": expected.kind, "dirty_worktree": False}}
+    with pytest.raises(SystemExit, match="eval_runs id=16"):
+        check_row(expected, clean)
+
+
+def test_only_the_rewrite_row_may_be_dirty():
+    assert [name for name, e in ROWS.items() if e.dirty_note] == ["rewrite"]

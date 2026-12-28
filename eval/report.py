@@ -49,13 +49,24 @@ class Expected:
     split: str
     commit: str  # a prefix
     what: str
+    dirty_note: str = ""  # set only for a row known to be recorded with uncommitted changes
 
+
+REWRITE_DIRTY = (
+    "Row 16 was recorded with uncommitted changes, so its commit hash does not prove which code "
+    "ran. Its saved output, `rewrite.txt`, was first committed afterwards, in `c238e3b`. If it "
+    "was being written during the run, that alone sets the flag, but this was not recorded. That "
+    "commit changed nothing under `app/` or `corpus/` and nothing the experiment runs. An edit "
+    "that was never committed cannot be ruled out."
+)
 
 # The sentences of interpretation further down were written after reading these rows. If a row
 # named here changes, read them again.
 ROWS = {
     "gate": Expected(14, "gate", "dev", "c4ec696", "Gate threshold"),
-    "rewrite": Expected(16, "rewrite_experiment", "dev", "1a8ab06", "Query-rewrite experiment"),
+    "rewrite": Expected(
+        16, "rewrite_experiment", "dev", "1a8ab06", "Query-rewrite experiment", REWRITE_DIRTY
+    ),
     "leakage": Expected(17, "leakage_matrix", "none", "a39870d", "Permission leakage matrix"),
     "actions_dev": Expected(18, "actions", "dev", "ca2296a", "Tool selection and injection"),
     "e2e_dev": Expected(19, "e2e", "dev", "ca2296a", "Answering"),
@@ -89,8 +100,11 @@ def check_row(expected: Expected, found: dict | None) -> Row:
         raise SystemExit(f"{where}: the row is a {config.get('kind')} run on {found['split']}")
     if not found["git_commit"].startswith(expected.commit):
         raise SystemExit(f"{where}: the row was measured at {found['git_commit'][:10]}")
-    if config.get("dirty_worktree"):
+    dirty = bool(config.get("dirty_worktree"))
+    if dirty and not expected.dirty_note:
         raise SystemExit(f"{where}: the row was recorded with uncommitted changes")
+    if expected.dirty_note and not dirty:
+        raise SystemExit(f"{where}: the report says this row is dirty, but it is clean")
     return Row(expected.id, found["split"], found["git_commit"], config, found["metrics"])
 
 
@@ -131,10 +145,12 @@ def intro(rows: dict[str, Row]) -> list[str]:
         *table(
             ["Row", "What", "Split", "Commit"],
             [
-                [r.id, ROWS[name].what, r.split, f"`{r.commit[:7]}`"]
+                [r.id, ROWS[name].what, r.split,
+                 f"`{r.commit[:7]}`" + (" †" if ROWS[name].dirty_note else "")]
                 for name, r in rows.items()
             ],
         ),
+        *[line for e in ROWS.values() if e.dirty_note for line in (f"† {e.dirty_note}", "")],
         "## How to read this",
         "",
         "- **Test** questions were run once, under rules committed before any of them was run "
@@ -347,7 +363,7 @@ def design_choices(rows: dict[str, Row]) -> list[str]:
         f"{chosen['abstention_accuracy']:.1%} of {gate['n_unanswerable']} unanswerable questions "
         f"to abstain, with a false-abstain rate of {chosen['false_abstain_rate']:.1%} on "
         f"{gate['n_answerable']} answerable ones.",
-        f"- **Query rewrite** (row {rows['rewrite'].id}): {verdict}. It rescued "
+        f"- **Query rewrite** (row {rows['rewrite'].id} †): {verdict}. It rescued "
         f"{len(rewrite['groups']['rescued'])} of {abstains} false abstains "
         f"({rewrite['reason']}).",
         "",
@@ -421,10 +437,15 @@ def render(rows: dict[str, Row]) -> str:
 
 def main() -> int:
     with get_engine().connect() as conn:
-        rows = {}
+        rows, problems = {}, []
         for name, expected in ROWS.items():
             found = conn.execute(ROW_SQL, {"id": expected.id}).mappings().one_or_none()
-            rows[name] = check_row(expected, dict(found) if found else None)
+            try:
+                rows[name] = check_row(expected, dict(found) if found else None)
+            except SystemExit as problem:
+                problems.append(str(problem))
+    if problems:
+        raise SystemExit("\n".join(problems))
     DOC_PATH.write_text(render(rows), encoding="utf-8")
     print(f"wrote {DOC_PATH} from eval_runs rows {[r.id for r in rows.values()]}")
     return 0

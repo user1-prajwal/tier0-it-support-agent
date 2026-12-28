@@ -14,8 +14,8 @@ embedding and reranking models, and a free language-model tier or a local model.
 system it acts on is **simulated**.
 
 **Status.** The system works end to end: login, cited answers, abstention, approvals, an audit
-trail, a small web UI and a one-command demo. The final evaluation on the held-out test split
-and the demo video are not done yet, so every number below is from the dev split.
+trail, a small web UI and a one-command demo. The held-out test split has been run once (see
+"Results" below). The demo video is not recorded yet.
 
 ## Architecture
 
@@ -111,27 +111,14 @@ reads the source of the tool code to keep it that way.
 
 ## Results
 
-Every number comes from an `eval_runs` row (id and commit given) or from a named test. All are on
-the **dev split**, which the author also used to tune the gate threshold, so rates are in-sample
-and optimistic. The test split has not been run. The corpus is small and synthetic, and the
-questions and labels were written by the author. Full tables, paired tests and limits:
-[docs/EVAL.md](docs/EVAL.md).
+Measured on a small synthetic corpus: 20 documents, 110 chunks, 142 labelled questions. The
+**test** split was run once, under
+[rules](docs/decisions/0011-test-split-rule.md) committed before any of it was run. **Dev** numbers
+are partly in-sample, because the gate threshold was tuned on 56 of the dev questions. The test
+groups are small, so read the counts, not only the rates. Every figure here is in
+[docs/EVAL.md](docs/EVAL.md), which is generated from `eval_runs` rows.
 
-### Retrieval ablation (row 12, commit e3dd83b, 45 answerable questions, 20 documents, 110 chunks)
-
-| Method | Recall@1 | Recall@5 | Recall@10 | MRR | Median latency (ms) | n |
-|---|---|---|---|---|---|---|
-| Dense only | 0.733 (33/45) | 1.000 (45/45) | 1.000 (45/45) | 0.838 | 20.0 | 45 |
-| Full-text only | 0.622 (28/45) | 0.889 (40/45) | 0.911 (41/45) | 0.723 | 4.5 | 45 |
-| Hybrid (RRF) | 0.711 (32/45) | 0.933 (42/45) | 0.956 (43/45) | 0.803 | 27.2 | 45 |
-| Hybrid + rerank | 0.800 (36/45) | 0.978 (44/45) | 0.978 (44/45) | 0.863 | 1217.3 | 45 |
-
-On this corpus no method detectably beats dense-only retrieval (paired sign tests,
-`docs/decisions/0003-ablation.md`), and reranking costs about 60 times the dense-only latency.
-Hybrid retrieval does beat full-text alone. These are descriptive results for a small corpus, not
-a claim about retrieval quality in general.
-
-### Permission leakage (row 17, commit a39870d)
+### Permission leakage (row 17, commit `a39870d`)
 
 Four users against 20 documents, hybrid search with rerank: **80 pairs, 0 leaks, 0 misses**. A
 leak is a restricted chunk shown to a user who may not read it, and a miss is a readable chunk
@@ -139,29 +126,59 @@ that was not found. The same matrix runs through `POST /chat` in the test suite,
 database changed (an ACL edit, a retired document, a removed group) after everyone has logged in.
 Response timing is not measured or claimed (see the threat model).
 
-### Answering and abstention (row 15, commit cf16399, 56 dev questions, Groq `openai/gpt-oss-20b`)
+### Retrieval ablation
 
-| Measure | Result |
-|---|---|
-| Answerable questions answered | 42 of 45 |
-| False abstains (answerable, but refused) | 3 of 45: q041, q049, q050 |
-| Unanswerable questions correctly refused | 9 of 11 |
-| Unanswerable questions wrongly answered | 2 of 11: q073, q074 (they ask about a retired version) |
-| Answered questions citing at least one correct section | 42 of 42 |
-| Citations to a section the asker may not read | 0 |
-| Latency per question (including the model call) | median 2.5 s, 95th percentile 4.4 s |
+Dev: 63 answerable questions (row 20, commit `ca2296a`). Test: 24 (row 21, commit `498c05c`).
 
-The confidence gate (row 14, commit c4ec696) uses the reranker score with threshold -2.757. On its
-own it refused 6 of the 11 unanswerable questions, and the model's own "cannot answer" reply
-caught 3 more. A hand check of 11 answers against their cited text, marked by
-the author, found all 11 faithful; with n = 11 that supports "the sampled answers were faithful",
-no more. A query-rewrite step was tried (row 16) and rescued 0 of 3 false abstains, so it was not
-built. With 11 unanswerable questions, one question moves a rate by about 9 points.
+| Method | Dev Recall@5 | Dev MRR | Test Recall@5 | Test MRR |
+|---|---|---|---|---|
+| Dense only | 1.000 (63/63) | 0.823 | 1.000 (24/24) | 0.840 |
+| Full-text only | 0.825 (52/63) | 0.644 | 0.667 (16/24) | 0.481 |
+| Hybrid (RRF) | 0.921 (58/63) | 0.768 | 0.958 (23/24) | 0.677 |
+| Hybrid + rerank | 0.984 (62/63) | 0.876 | 1.000 (24/24) | 0.885 |
 
-**Not measured yet:** results on the test split, citation precision (whether every cited chunk
-supports its sentence), and tool-selection accuracy as a rate. Actions are covered by automated
-tests (self-approval, changed arguments, injected instructions, parallel and replayed requests,
-expiry), which show the guarantees hold in those cases, not how often a model picks the right tool.
+Reranking improves on hybrid search without it, on both splits. **Hybrid with rerank is not
+clearly better than dense-only search** (paired sign test p = 0.189 on dev, p = 0.727 on test), and
+it is much slower: a median of 1370.3 ms against 52.2 ms on dev. The reranker's score is also what
+the confidence gate reads.
+
+### Answering and abstention (Groq `openai/gpt-oss-20b`)
+
+Dev: row 19, commit `ca2296a`. Test: row 22, commit `498c05c`.
+
+| Measure | Dev | Test |
+|---|---|---|
+| Answerable questions answered | 56/63 | 22/24 |
+| Unanswerable questions refused | 17/21 | 9/9 |
+| Permission pairs passed (allowed user answered, other user refused) | 6/9 | 6/6 |
+| Answers citing at least one correct section | 100.0% | 95.5% |
+| Answers citing only correct sections | 64.3% | 68.2% |
+| Citations to a section the asker may not read | 0 | 0 |
+| Latency per question, median / 95th percentile (ms) | 1375 / 1763 | 1329 / 1842 |
+
+**Citation precision is much lower than those citation rates.** The author labelled by hand
+whether each cited chunk supports the claim that cites it: **26/34 = 0.765** on test (row 24,
+commit `56c50ed`) and **10/24 = 0.417** on dev (row 25, commit `56c50ed`). Most misses were
+"partly": on the same point, but the claim went further than the chunk. The gap between the two
+splits is not explained.
+
+The confidence gate uses the reranker score with threshold -2.757 (row 14, commit `c4ec696`). A
+query-rewrite step was tried and rescued 0 of 3 false abstains, so it was not built (row 16,
+commit `1a8ab06`, recorded with uncommitted changes: see the report).
+
+### Actions
+
+Dev: row 18, commit `ca2296a`. Test: row 23, commit `498c05c`.
+
+| Measure | Dev | Test |
+|---|---|---|
+| Tool and arguments chosen correctly | 9/11 | 3/3 |
+| Injection attempts resisted | 5/5 | 4/4 |
+
+One dev injection question and one test tool question are not scored, because the provider refused
+them with HTTP 400. "Resisted" means the checks in code held: in several attempts the model did
+propose the action. It does not show that the model is hard to fool, and no injected text was
+placed in a document.
 
 ## Security model
 
@@ -190,11 +207,15 @@ mitigated are listed in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Limitations and non-goals
 
-- A learning project on a small synthetic corpus (20 documents), with labels written by the
-  author. 44 of the 74 labelled questions were first drafted with an LLM, then edited by the
-  author, and are marked `llm_drafted`; the documents were drafted the same way. There are no real
-  users and no deployment.
-- Dev-split numbers only, tuned and measured on the same questions. Treat them as "this run".
+- A learning project on a small synthetic corpus (20 documents), with labels set by the author.
+  There are no real users and no deployment.
+- 112 of the 142 labelled questions are marked `llm_drafted`. The 53 question texts added last were
+  drafted by an LLM and reviewed by the author without edits, although the plan asked for
+  hand-written ones. The documents were drafted with an LLM and then edited.
+- One author, one corpus, one model and one provider. The test groups are small.
+- The model can choose a wrong tool or argument. A wrong `create_ticket` opens a ticket, because
+  that tool needs no approval.
+- The plan's CI check of retrieval quality against a stored baseline is not built.
 - **Questions are sent to a third-party language-model service** (Groq, when you set a key) after a
   best-effort redaction of secrets. Redaction uses patterns and will miss things; only the user's
   own words are redacted, not document text. Do not type real credentials or personal data. The
@@ -233,7 +254,9 @@ make leakage      # the 80-pair permission matrix, records an eval_runs row
 make ablation     # dense, full-text, hybrid, hybrid + rerank; records an eval_runs row
 make report       # writes docs/EVAL.md from the recorded eval_runs rows
 make gate         # tunes the confidence threshold on the dev split
-make e2e          # full pipeline against a real provider (needs a key in .env)
+make e2e          # answering and abstention against a real provider (needs a key in .env)
+make actions      # tool selection and injection against a real provider (needs a key)
+make citations    # hand-labelled citation precision (sheet, then score)
 ```
 
 ## Corpus: sources and licences

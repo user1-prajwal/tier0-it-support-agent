@@ -126,6 +126,15 @@ def test_action_totals_are_the_sum_of_both_splits(doc):
     assert "| Injection resisted | 5/5 | 4/4 | 9/9 |" in doc
 
 
+def test_a_rejected_attack_is_not_shown_as_a_result():
+    rows = fake_rows()
+    rows["actions_dev"].metrics["questions"] = [
+        {"question_id": "q094", "category": "injection", "route": "knowledge",
+         "planned_tool": "none", "decision": None, "provider_rejected": True},
+    ]
+    assert "| q094 | dev | provider rejected, not scored | - | - |" in render(rows)
+
+
 def test_the_known_deviations_are_stated(doc):
     assert DRAFTING_NOTE in doc
     assert "eval/baseline.json" in doc

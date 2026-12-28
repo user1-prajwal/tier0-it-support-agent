@@ -1,4 +1,4 @@
-.PHONY: demo smoke up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review actions rewrite-exp
+.PHONY: demo smoke up down migrate lint test test-unit ingest eval seed leakage ablation gate live-check e2e eval-clean review actions rewrite-exp citations
 
 up:
 	docker compose up -d --build --wait
@@ -90,3 +90,6 @@ rewrite-exp:
 # Checks a running demo from the outside. Same script CI runs.
 smoke:
 	bash scripts/smoke.sh
+
+citations:
+	python -m eval.citations $(ARGS)
